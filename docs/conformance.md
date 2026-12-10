@@ -112,7 +112,7 @@ in its administration:
    activation link*, and choose a password from the mail. **Give it no made-up phone number.**
    Where codes go by SMS, every code of a person with a confirmed number is sent to that number.
    Without a phone number the codes come by e-mail, and the user has no `phone_number` claim;
-   `oidcc-scope-phone` passed without one in the run of 2026-11-19.
+   `oidcc-scope-phone` then ends with a warning, which is accepted ([below](#accepted-warnings)).
 
 The run itself is the one above, from step 3, with these differences:
 
@@ -161,6 +161,8 @@ Warnings are accepted for certification. These are known and intended:
   allowed. Applications get claims through scopes.
 - `oidcc-alternate-happy-flow`: the same two warnings as `oidcc-scope-email` (the e-mail is also in
   the ID token; not all standard claims of the scope are returned).
+- `oidcc-scope-phone`, for a test user without a phone number: `phone_number` and `phone_number_verified` are not
+  returned, for the same reason. With a number, the test passes.
 - `oidcc-scope-address`, `oidcc-scope-all`: skipped, because pforte does not support the
   `address` scope (`scope-all` includes it).
 - `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported`: skipped,
@@ -192,12 +194,51 @@ Keep the link to each test's log. Record the outcome of each run below.
 
 ### Since the last run
 
-The run below is the last one, on the code of 0.3.2. Nothing merged after it changes pforte: the release adds a sentence of
-documentation and the changelog entry to it.
+The run below is the last one, on the code of 0.4.0. Nothing merged after it changes pforte: the release adds this record
+and the changelog entry to it.
 
 The suite signs in with a password and a code and uses the endpoints of the provider. It does not use passkeys, the account
 pages, the administration, an activation or a password reset, so a run says nothing about those; they have tests of their own.
 A run is due again before the next release and before 1.0 ([#48](https://github.com/progwise/pforte/issues/48)).
+
+### Run of 2026-12-10: no failures
+
+Against the test instance that is deployed ([above](#against-a-test-instance-that-is-deployed)): the image built from pforte
+commit `1033da7`, in production mode behind a proxy, with real mail, with the rate limits on and with a branding folder. That
+commit is the code of 0.4.0. The address of the instance is not published here.
+
+Plan `oidcc-basic-certification-test-plan` (id `75jMFiyxfsK6F`), suite version 5.3.5 (revision `246b2c1`), variant
+`server_metadata=discovery, client_registration=static_client`, alias `progwise-pforte`. The plan was started on 2026-12-10 at
+09:09 (UTC) and was through within a quarter of an hour. The table shows the latest result of each test.
+
+**35 tests: 23 passed, 5 warnings, 4 to review, 3 skipped, 0 failed, 0 interrupted.**
+
+| Result | Tests |
+| --- | --- |
+| Passed | `server`, `response-type-missing`, `userinfo-get`, `userinfo-post-header`, `userinfo-post-body`, `ensure-request-without-nonce-succeeds-for-code-flow`, `display-page`, `display-popup`, `prompt-none-not-logged-in`, `prompt-none-logged-in`, `max-age-10000`, `ensure-request-with-unknown-parameter-succeeds`, `id-token-hint`, `login-hint`, `ui-locales`, `claims-locales`, `ensure-request-with-acr-values-succeeds`, `codereuse`, `codereuse-30seconds`, `ensure-post-request-succeeds`, `server-client-secret-post`, `refresh-token`, `ensure-request-with-valid-pkce-succeeds` |
+| Warning (accepted, see above) | `scope-profile`, `scope-email`, `scope-phone`, `alternate-happy-flow`, `claims-essential` |
+| Review | `prompt-login`, `max-age-1`, `ensure-registered-redirect-uri`, `ensure-request-object-with-redirect-uri` |
+| Skipped | `scope-address`, `scope-all`, `unsigned-request-object-supported-correctly-or-rejected-as-unsupported` |
+
+Every test but one ended as it did in the run of 2026-11-19. So nothing that was merged in between changed a result on the
+paths the suite takes: the update of the library pforte is built on (`oidc-provider` 9.13.3 to 9.15.1), the lifetime of a
+refresh token as pforte's own setting, the claim `picture` (the test user has no picture, so no such claim), and the phone
+number a person changes themselves.
+
+The one is `scope-phone`, a warning now where the record of 2026-11-19 has it as passed:
+
+- **The warning is what the suite gives for a test user without a phone number.** It warns when the userinfo lacks a standard
+  claim of a scope that was asked for. The test user has no number, so there is neither `phone_number` nor
+  `phone_number_verified`, as `scope-profile` warns for the claims pforte does not hold.
+- **Neither side changed between the two runs.** The check of the suite is the same in 5.3.4 and 5.3.5 (the three source files
+  behind the test are identical), and pforte's claims for the scope `phone` are as they were in 0.3.2.
+- **So the pass of 2026-11-19 does not fit its own record**, which says that the user had no number then either: by this
+  check the test passes only with both claims. Either the user had a number on that day, or the result was written down
+  wrongly. The plan of that day would tell; it was not looked at again for this record.
+
+The four tests marked *review* only need a human to look at evidence (screenshots of the login page or of an error page); they are
+required for a formal certification submission, which has not been made. The suite's "private link" for the plan is not published
+here, because the logs contain the credentials of the test clients.
 
 ### Run of 2026-11-19: no failures
 
