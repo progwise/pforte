@@ -8,6 +8,27 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+## 0.4.0 (2026-12-10)
+
+**Before you update:** back up the database. This release has two migrations (the phone number a person chose, and the
+table for pictures); run them with `pforte migrate`, or let `MIGRATE_ON_START` do it. No setting is new or changed, and
+nothing is removed from the admin API or from what applications receive. These changes can affect what you already run,
+and each is described below:
+
+- **A proxy in front of pforte has to let an upload of a little more than 10 MB through**, or people cannot upload a
+  picture. Caddy does. nginx allows 1 MB unless `client_max_body_size` says otherwise, and it counts the form around
+  the file as well: set `client_max_body_size 11m`, not `10m`.
+- **Applications that ask for the scope `profile` get a new claim, `picture`**, for a person who gave themselves one.
+  Its address is fetched without a sign-in.
+- **Where pforte sends SMS, a sync or an import no longer overwrites a phone number a person chose themselves.** A
+  source that should follow reads the new field `phoneSetByUserAt`.
+- **One e-mail is new and cannot be turned off:** the one that tells a person their mobile number was changed.
+
+Two things show without your doing: the overview of the account pages has *Add a picture*, and, where pforte sends
+SMS, *Change number*. The admin API has two new fields on a user (`picture`, `phoneSetByUserAt`) and one new request
+(`DELETE /admin/users/{id}/picture`). The image has a new package with compiled code (`sharp`) and is built on Alpine
+3.25. There are new and changed texts for an installation with a `locales` folder; the entries below name them.
+
 ### Added
 
 - **A person changes their mobile number themselves, on the account pages.** The overview was read-only: a new number
@@ -49,16 +70,30 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
   [#123](https://github.com/progwise/pforte/issues/123)).
 
   With it come a migration (a table for the pictures, a column for the person), which pforte applies at start, and a
-  new package in the image, `sharp`, which reads the pictures. **If pforte runs behind a proxy, it has to let an upload
-  of 10 MB through** (nginx: `client_max_body_size`). Pictures are in the database, so its backup has them. For an
-  installation with a `locales` folder: the texts `account.profile.note` and `account.profile.noteOwnPhone` now say
-  that the picture can be changed here, so a text of your own under these keys needs the same change; new are
+  new package in the image, `sharp`, which reads the pictures. **If pforte runs behind a proxy, it has to let the file
+  of up to 10 MB and the form around it through** (nginx: `client_max_body_size 11m`;
+  [the account pages](docs/account.md#a-picture)). Pictures are in the database, so its backup has them. For an
+  installation with a `locales` folder: the text `account.profile.note` now says that the picture can be changed here,
+  so a text of your own under this key needs the same change; new are
   `account.profile.picture`, `account.profile.noPicture`, `account.profile.changePicture`, `account.profile.addPicture`
   and the texts under `account.picture.`, and in the administration `manage.fact.picture`, the texts under
   `manage.picture.` and `manage.flash.pictureRemoved`.
 
+### Changed
+
+- **A client with several redirect URIs may leave `redirect_uri` out of its token request when it uses PKCE.** A client
+  with one could do so before. A `redirect_uri` that is sent and is not the one of the sign-in is refused as before. It
+  comes with an update of the library pforte is built on, and follows OAuth 2.1.
+- **How long a refresh token lasts is written down**, and is what it was: 14 days. An application with a secret gets 14
+  new days with every refresh; one without a secret gets 14 days from the sign-in, however often it refreshes
+  ([refresh tokens](docs/integrating-a-client.md#refresh-tokens)).
+
 ### Fixed
 
+- **The request log no longer has the secrets of an address that no route answers.** The log hides tokens, e-mail
+  addresses and codes in the addresses of requests, but the line for an address pforte does not know ("Route … not
+  found") had it as it came: the token of an activation link that was mistyped or cut off, for example. That line now
+  hides the same things as every other ([logs](docs/security.md#logs)).
 - **A wait of one second reads "1 second", and a long one is said in minutes.** The two texts that say how long to wait
   for another code wrote a number of seconds in front of the word "seconds": "in 1 seconds", "1 Sekunden", "1
   secondes". And where the limit of codes per hour was reached for a phone number, the page said "Please wait 3540
