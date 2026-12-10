@@ -84,8 +84,10 @@ to a page with one field for a file.
 - **Ten uploads an hour** for one person ([rate limits](rate-limiting.md)), counting those that were refused: reading
   a file and making the picture are work for the server.
 
-If pforte runs behind a proxy, the proxy has to let an upload of 10 MB through. Caddy does; nginx allows 1 MB unless
-`client_max_body_size` says otherwise.
+If pforte runs behind a proxy, the proxy has to let the upload through: the file of up to 10 MB and the form around
+it, which adds a little. Caddy does. nginx allows 1 MB unless `client_max_body_size` says otherwise, and it counts the
+whole request, not the file: set `client_max_body_size 11m`. With `10m` a picture close to the limit is refused by
+nginx with `413`, before pforte sees it.
 
 **There is no password field.** The change of password is the reset, with a new code to the mailbox or the phone. So
 somebody who finds a computer unlocked cannot set a password with what is on the screen.
