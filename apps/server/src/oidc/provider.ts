@@ -23,6 +23,9 @@ export interface ProviderOptions {
   ui?: Ui
 }
 
+/** How long a refresh token is good for: fourteen days. */
+const REFRESH_TOKEN_SECONDS = 14 * 24 * 60 * 60
+
 /**
  * Every client is registered by an administrator and is first-party, so there is no consent
  * screen: the grant covers whatever scopes the client asks for. It is created on the first
@@ -162,6 +165,16 @@ export const createProvider = async ({ config, db, onError, ui = createUi() }: P
     issueRefreshToken: async (_ctx, client) => client.grantTypeAllowed('refresh_token'),
     expiresWithSession: async () => false,
     rotateRefreshToken: () => true,
+    // How long a refresh token lasts is said here and not left to the library, whose own answer changed with 9.15
+    // (it ends every sign-in a year after it began). An application with a secret gets fourteen days with every
+    // refresh, so it stays signed in as long as it keeps refreshing. One without a secret gets fourteen days from
+    // the sign-in: each new token ends when the one before it would have.
+    ttl: {
+      RefreshToken: (ctx, _token, client) => {
+        const rotated = ctx?.oidc?.entities.RotatedRefreshToken
+        return rotated && client.clientAuthMethod === 'none' ? rotated.remainingTTL : REFRESH_TOKEN_SECONDS
+      },
+    },
     loadExistingGrant: grantRequestedScopes,
     interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
   })
