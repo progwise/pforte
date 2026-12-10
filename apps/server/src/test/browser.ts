@@ -16,20 +16,22 @@ export const registerCodeSource = (app: FastifyInstance, source: (email: string)
 export interface Multipart {
   fields?: Record<string, string>
   file?: { field?: string; name: string; content: Buffer | string }
+  /** Fields that come after the file. A form of pforte has none: this is what somebody sends who builds the request by hand. */
+  fieldsAfterFile?: Record<string, string>
 }
 
 /** A `multipart/form-data` body, as a browser sends it for a form with a file. */
-const multipartBody = ({ fields = {}, file }: Multipart) => {
+const multipartBody = ({ fields = {}, file, fieldsAfterFile = {} }: Multipart) => {
   const boundary = `----pforte-test-${randomBytes(8).toString('hex')}`
   const parts: Buffer[] = []
-  for (const [name, value] of Object.entries(fields)) {
-    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`))
-  }
+  const field = ([name, value]: [string, string]) => Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
+  parts.push(...Object.entries(fields).map(field))
   if (file) {
     parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${file.field ?? 'file'}"; filename="${file.name}"\r\nContent-Type: text/csv\r\n\r\n`))
     parts.push(Buffer.isBuffer(file.content) ? file.content : Buffer.from(file.content))
     parts.push(Buffer.from('\r\n'))
   }
+  parts.push(...Object.entries(fieldsAfterFile).map(field))
   parts.push(Buffer.from(`--${boundary}--\r\n`))
   return { contentType: `multipart/form-data; boundary=${boundary}`, body: Buffer.concat(parts) }
 }

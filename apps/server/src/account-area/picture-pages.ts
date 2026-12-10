@@ -65,11 +65,22 @@ ${user.pictureKey ? `<form class="below" method="post" action="${PICTURE}/remove
   void app.register(async (scope) => {
     await scope.register(multipart, { throwFileSizeLimit: true, limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 0, parts: 1 } })
 
-    /** The file of the form, or why there is none: nothing was chosen, or it is larger than a picture may be. */
+    /**
+     * The file of the form, or why there is none: nothing was chosen, or it is larger than a picture may be.
+     *
+     * The request is read to its end before the file counts. The limits say what may come after the file (nothing),
+     * but the parser only notices what comes after it once it gets there.
+     */
     const uploadOf = async (request: FastifyRequest) => {
+      if (!request.isMultipart()) return 'missing' as const
       try {
-        const file = request.isMultipart() ? await request.file() : undefined
-        const bytes = file?.fieldname === FIELD ? await file.toBuffer() : undefined
+        let bytes: Buffer | undefined
+        for await (const part of request.parts()) {
+          if (part.type !== 'file') continue
+          if (part.fieldname === FIELD) bytes = await part.toBuffer()
+          // Not kept, but read: the parser goes on only when the file is through.
+          else part.file.resume()
+        }
         return bytes && bytes.length > 0 ? bytes : ('missing' as const)
       } catch (error) {
         const code = (error as { code?: string }).code
@@ -87,15 +98,16 @@ ${user.pictureKey ? `<form class="below" method="post" action="${PICTURE}/remove
       if (!requireRecentSignIn(reply, session, PICTURE)) return reply
       const refused = (reason: 'missing' | 'tooLarge' | 'unreadable') => redirectWith(reply, PICTURE, { kind: 'error', key: `account.picture.${reason}`, values: { size: MAX_UPLOAD_MEGABYTES } })
 
-      const upload = await uploadOf(request)
-      if (typeof upload === 'string') return refused(upload)
-
-      // Counted before the picture is made: that is the work the limit is for.
+      // Counted before the file is read: holding up to 10 MB of it and making the picture are the work the limit is
+      // for. So an upload that is refused for what it is counts as well, and one that is held back is not read.
       const wait = await limiter.pictureUpload(user.id)
       if (wait > 0) {
         await audit.blocked(where(request), { scope: 'picture' })
         return tooManyRequests(reply, viewFor(request, user).view, wait)
       }
+      const upload = await uploadOf(request)
+      if (typeof upload === 'string') return refused(upload)
+
       let image: Buffer
       try {
         image = await preparePicture(upload)

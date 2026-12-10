@@ -81,7 +81,8 @@ to a page with one field for a file.
   information. One that has copied the picture keeps its copy until then, also after the picture was removed here.
 - **The picture of somebody who is locked or deactivated is not served** until they are active again. It is deleted with
   the person.
-- **Ten uploads an hour** for one person ([rate limits](rate-limiting.md)): making the picture is work for the server.
+- **Ten uploads an hour** for one person ([rate limits](rate-limiting.md)), counting those that were refused: reading
+  a file and making the picture are work for the server.
 
 If pforte runs behind a proxy, the proxy has to let an upload of 10 MB through. Caddy does; nginx allows 1 MB unless
 `client_max_body_size` says otherwise.
