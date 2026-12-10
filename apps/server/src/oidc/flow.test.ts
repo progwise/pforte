@@ -21,6 +21,7 @@ import { createProviderHolder, type ProviderHolder } from './provider.js'
 const ISSUER = 'https://localhost:3300'
 const WEB = { clientId: 'demo-web', redirectUri: 'http://localhost:3400/callback' }
 const BACKEND = { clientId: 'demo-backend', redirectUri: 'http://localhost:3500/callback' }
+const DAY = 24 * 60 * 60
 
 const testJwks = () => {
   const jwk = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' })
@@ -647,6 +648,52 @@ describe.skipIf(!hasDatabase)('authorization code flow', () => {
       expect(renewed.refresh_token).toBeTruthy()
       expect(renewed.refresh_token).not.toBe(tokens.refresh_token)
       expect((await verifyJwt(app, renewed.id_token)).claims.partner_no).toEqual(['00892'])
+    })
+
+    /**
+     * Makes the refresh token of the newest sign-in at this client look older than it is (its first issue, and when
+     * it ends), and returns how many days the token that follows it has left after the next refresh.
+     */
+    const aged = async (clientId: string, { signedInDaysAgo, daysLeft }: { signedInDaysAgo: number; daysLeft: number }) => {
+      const kind = `payload->>'kind' = 'RefreshToken' and consumed_at is null`
+      const { rows } = await database.pool.query<{ id: string; grant_id: string }>(
+        `select id, grant_id from oidc_payloads where ${kind} and payload->>'clientId' = $1 order by created_at desc limit 1`,
+        [clientId],
+      )
+      const now = Math.floor(Date.now() / 1000)
+      await database.pool.query(
+        `update oidc_payloads set expires_at = to_timestamp($3), payload = payload || jsonb_build_object('iiat', $2::bigint, 'exp', $3::bigint) where id = $1`,
+        [rows[0]!.id, now - signedInDaysAgo * DAY, now + daysLeft * DAY],
+      )
+      return async () => {
+        const next = await database.pool.query<{ days: number }>(
+          `select extract(epoch from expires_at - now())::float / ${DAY} as days from oidc_payloads where ${kind} and grant_id = $1`,
+          [rows[0]!.grant_id],
+        )
+        expect(next.rows).toHaveLength(1)
+        return next.rows[0]!.days
+      }
+    }
+
+    it('lets an application with a secret stay signed in as long as it keeps refreshing, also after a year: every refresh gives it fourteen days more', async () => {
+      const { browser, code, verifier } = await loginAs(BACKEND)
+      const secret = { authorization: basicAuth('demo-backend', 'dev-secret') }
+      const tokens = (await exchangeCode(browser, BACKEND, code, verifier, secret)).json()
+      const daysLeft = await aged('demo-backend', { signedInDaysAgo: 366, daysLeft: 1 })
+
+      const renewed = await browser.request('POST', '/token', { form: { grant_type: 'refresh_token', refresh_token: tokens.refresh_token }, headers: secret })
+
+      expect(renewed.statusCode, renewed.body).toBe(200)
+      expect(await daysLeft()).toBeCloseTo(14, 1)
+    })
+
+    it('gives an application without a secret fourteen days from the sign-in, however often it refreshes', async () => {
+      const { browser, tokens } = await issueTokens()
+      const daysLeft = await aged('demo-web', { signedInDaysAgo: 13, daysLeft: 1 })
+
+      expect((await refresh(browser, tokens.refresh_token)).statusCode).toBe(200)
+
+      expect(await daysLeft()).toBeCloseTo(1, 1)
     })
 
     it('revokes the whole grant when a used refresh token is replayed', async () => {

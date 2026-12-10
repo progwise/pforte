@@ -143,6 +143,10 @@ a new ID token. Two rules follow:
   and the new token stop working, and the person must sign in again.
 - **Refresh in one place at a time.** Two processes that refresh with the same token at once look like a reuse.
 
+A refresh token is good for **14 days**. An application with a secret gets 14 new days with every refresh, so it stays
+signed in as long as it refreshes at least that often. An application without a secret gets 14 days from the sign-in,
+however often it refreshes: after that the person signs in again.
+
 An answer of `invalid_grant` means: sign in again. It is also what a refresh gets when the person was locked or deactivated.
 
 ## Checks when you verify tokens yourself
