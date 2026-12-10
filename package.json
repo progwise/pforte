@@ -30,8 +30,8 @@
   },
   "devDependencies": {
     "@types/node": "22.20.5",
-    "oxlint": "1.91.0",
+    "oxlint": "1.94.0",
     "typescript": "7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.1"
   }
 }

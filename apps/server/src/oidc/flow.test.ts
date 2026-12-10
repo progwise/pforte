@@ -611,6 +611,24 @@ describe.skipIf(!hasDatabase)('authorization code flow', () => {
       expect(location(response).searchParams.get('error')).toBe('request_not_supported')
     })
 
+    it('takes a code without the redirect URI when the request proves itself with PKCE, also from a client with several, and refuses a wrong one', async () => {
+      const other = 'http://localhost:3400/other'
+      await database.pool.query(`update clients set redirect_uris = $1 where client_id = 'demo-web'`, [[WEB.redirectUri, other]])
+      try {
+        const wrong = await loginAs(WEB)
+        const refused = await exchangeCode(wrong.browser, { ...WEB, redirectUri: other }, wrong.code, wrong.verifier)
+        expect(refused.statusCode).toBe(400)
+        expect(refused.json().error).toBe('invalid_grant')
+
+        const { browser, code, verifier } = await loginAs(WEB)
+        const without = await browser.request('POST', '/token', { form: { grant_type: 'authorization_code', code, client_id: WEB.clientId, code_verifier: verifier } })
+        expect(without.statusCode, without.body).toBe(200)
+        expect(without.json().id_token).toBeTruthy()
+      } finally {
+        await database.pool.query(`update clients set redirect_uris = $1 where client_id = 'demo-web'`, [[WEB.redirectUri]])
+      }
+    })
+
     it('revokes the tokens of a code that is used twice', async () => {
       const { browser, code, verifier } = await loginAs(WEB)
       const tokens = (await exchangeCode(browser, WEB, code, verifier)).json()
