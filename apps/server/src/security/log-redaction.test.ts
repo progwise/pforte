@@ -17,6 +17,17 @@ describe('the address of a request in the log', () => {
     expect(redactUrl('/x?')).toBe('/x?')
   })
 
+  it('hides the random part of the address of a picture, which is all that protects the picture', () => {
+    const key = 'Q0p3x_Zr8mT1vY-aB2cD4e'
+    expect(redactUrl(`/pictures/${key}`)).toBe('/pictures/REDACTED')
+    expect(redactUrl(`/pictures/${key}?size=small&token=abc`)).toBe('/pictures/REDACTED?size=small&token=REDACTED')
+    // Addresses the router reads as the same one, and ones it does not serve: the key is in none of them.
+    expect(redactUrl(`/%70ictures/${key}`)).not.toContain(key)
+    expect(redactUrl(`/pictures/${key}/`)).not.toContain(key)
+    expect(redactUrl('/pictures')).toBe('/pictures')
+    expect(redactUrl('/account/picture')).toBe('/account/picture')
+  })
+
   it('hides every value of a parameter that is given twice', () => {
     expect(redactUrl('/activate?token=one&token=two')).not.toMatch(/one|two/)
   })

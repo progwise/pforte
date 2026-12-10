@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { PICTURES_PATH } from '../pictures/address.js'
 
 /**
  * Query parameters whose values are secret or personal: the one-time token of an activation link, an
@@ -7,15 +8,32 @@ import type { FastifyRequest } from 'fastify'
  */
 const SENSITIVE_PARAMETERS = ['token', 'email', 'login_hint', 'id_token_hint', 'code', 'client_secret', 'password', 'access_token', 'refresh_token']
 
-/** The address of a request with the values of sensitive parameters replaced, for the log. */
+/**
+ * The path of a request without what is secret in it: the random part of the address of a picture. A picture is
+ * served to whoever has its address, so a log with the address in it would hand out the picture.
+ *
+ * Everything below `/pictures/` is hidden, whether it is a picture or not, and the path is read as the router
+ * reads it: an address written with `%70` for `p` is served as well.
+ */
+const redactPath = (path: string) => {
+  let read = path
+  try {
+    read = decodeURIComponent(path)
+  } catch {
+    // Not an address the router serves: it answers 400.
+  }
+  return read.startsWith(`${PICTURES_PATH}/`) ? `${PICTURES_PATH}/REDACTED` : path
+}
+
+/** The address of a request with the address of a picture and the values of sensitive parameters replaced, for the log. */
 export const redactUrl = (url: string) => {
   const queryStart = url.indexOf('?')
-  if (queryStart === -1) return url
+  if (queryStart === -1) return redactPath(url)
   const parameters = new URLSearchParams(url.slice(queryStart + 1))
   for (const name of SENSITIVE_PARAMETERS) {
     if (parameters.has(name)) parameters.set(name, 'REDACTED')
   }
-  return `${url.slice(0, queryStart)}?${parameters}`
+  return `${redactPath(url.slice(0, queryStart))}?${parameters}`
 }
 
 /** How a request appears in the log: what Fastify logs by default, with the address redacted. */

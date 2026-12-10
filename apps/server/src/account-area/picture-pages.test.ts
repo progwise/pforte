@@ -1,6 +1,7 @@
 import { hasDatabase } from '@progwise/pforte-db/testing'
 import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { buildApp } from '../app.js'
 import { sign, unsign } from '../interaction/signed-cookie.js'
 import { MAX_UPLOAD_BYTES, PICTURE_SIZE } from '../pictures/prepare.js'
 import { type AdminHarness, createAdminHarness, ISSUER } from '../test/admin-harness.js'
@@ -212,6 +213,20 @@ describe.skipIf(!hasDatabase)('the picture of a person', () => {
       expect((await userOf(A.email)).picture_key).toBeNull()
     })
 
+    it('refuses a picture that something follows which the form does not send, and keeps the picture the person had', async () => {
+      const { browser, key } = await withPicture(A.email)
+      const other = await samplePicture({ color: '#00aa00' })
+
+      const refused = await browser.request('POST', PAGE, { multipart: { file: { field: 'picture', name: 'me.jpg', content: other }, fieldsAfterFile: { extra: 'x' } }, headers: sameOrigin })
+
+      expect(refused.statusCode).toBe(303)
+      expect(refused.headers.location).toBe(PAGE)
+      expect((await follow(browser, refused)).body).toContain('Choose a picture file first.')
+      const user = await userOf(A.email)
+      expect(user.picture_key).toBe(key)
+      expect(await h.audit('user.picture.set', user.id)).toHaveLength(1)
+    })
+
     it('does nothing without a sign-in, from another site, or when the sign-in is older than five minutes', async () => {
       const browser = await signedIn(A.email)
 
@@ -234,6 +249,20 @@ describe.skipIf(!hasDatabase)('the picture of a person', () => {
       expect(Number(held.headers['retry-after'])).toBeGreaterThan(0)
       expect((await userOf(A.email)).picture_key).toBe(last)
       expect((await upload(await signedIn(B.email), jpeg)).headers.location).toBe('/account')
+    })
+
+    it('counts an upload before it reads the file: one that is held back is not looked at, and one that is refused counts', async () => {
+      const browser = await signedIn(A.email)
+      const tooLarge = Buffer.concat([jpeg, Buffer.alloc(MAX_UPLOAD_BYTES)])
+      // Ten files that are no pictures: each is refused for what it is.
+      for (let count = 0; count < 10; count++) expect((await upload(browser, 'not a picture', 'notes.txt')).headers.location).toBe(PAGE)
+
+      // The eleventh would be refused as too large if it were read. It is not read.
+      const held = await upload(browser, tooLarge)
+
+      expect(held.statusCode).toBe(429)
+      expect(Number(held.headers['retry-after'])).toBeGreaterThan(0)
+      expect(held.headers.location).toBeUndefined()
     })
   })
 
@@ -278,6 +307,21 @@ describe.skipIf(!hasDatabase)('the picture of a person', () => {
         etag: `"${key}"`,
       })
       expect(served.headers['set-cookie']).toBeUndefined()
+    })
+
+    it('is not in the request log of pforte: whoever reads the log does not get the picture', async () => {
+      const { key } = await withPicture(A.email)
+      const lines: string[] = []
+      const logging = buildApp({ getDatabaseTime: async () => new Date(), pictures: { db: h.database.db }, logStream: { write: (line) => void lines.push(line) } })
+      await logging.ready()
+
+      const served = await logging.inject({ method: 'GET', url: `/pictures/${key}` })
+      await logging.close()
+
+      expect(served.statusCode).toBe(200)
+      const log = lines.join('')
+      expect(log).toContain('"url":"/pictures/REDACTED"')
+      expect(log).not.toContain(key)
     })
 
     it('says that nothing changed to somebody who has the picture already', async () => {

@@ -141,10 +141,14 @@ else, so this is what is done about them.
   can claim to be an enormous one), and 15 seconds for making it. One picture is worked on by one thread.
 - **Uploading needs a sign-in with two factors that is at most five minutes old**, as every change on the account
   pages, comes from pforte's own page only, and is limited to ten an hour for a person ([rate limits](rate-limiting.md)).
+  An upload is counted before its file is read, so one that is held back costs the server no memory, and the request
+  is read to its end before the file counts: a file with anything after it that the form does not send is refused.
 - **The address is the protection of the picture.** It is `/pictures/` and 128 random bits, names nobody, and there is
   no list of pictures; a new picture gets a new address and the old one answers `404`. It is served without a sign-in,
   because that is how applications fetch it. So a picture is as private as its address: every application the person
-  signs in to with the scope `profile` gets it, and shows it to whoever it shows it to.
+  signs in to with the scope `profile` gets it, and shows it to whoever it shows it to. pforte keeps the address out of
+  its own [request log](#logs). A proxy in front of pforte writes it into its access log like any other address: treat
+  that log accordingly, or leave `/pictures/` out of it.
 - **It is served as a JPEG and as nothing else**, with `nosniff`, a policy that allows nothing (`default-src 'none';
   sandbox`) and `Cross-Origin-Resource-Policy: cross-origin`, so that applications can show it in their pages. It sets
   no cookie. Browsers and proxies may keep it for a day, not longer: a picture that was removed is gone from them soon.
@@ -256,8 +260,9 @@ Secrets come from the environment or from files (`NAME_FILE`, for Docker and Kub
 ## Logs
 
 The request log hides the values of sensitive parameters in addresses: the token of an activation link, e-mail addresses
-(`email`, `login_hint`), `id_token_hint`, codes and secrets appear as `REDACTED`. Passwords, codes and tokens are not logged
-anywhere else either. Sign-in events in the audit log keep an address that no user has only as a hash.
+(`email`, `login_hint`), `id_token_hint`, codes and secrets appear as `REDACTED`. So does the random part of the address
+of a [picture](#a-persons-picture), which is all that protects the picture: a fetch is logged as `/pictures/REDACTED`.
+Passwords, codes and tokens are not logged anywhere else either. Sign-in events in the audit log keep an address that no user has only as a hash.
 
 Everything in pforte's log can contain client addresses (`remoteAddress`), which are personal data in many places. Keep the
 logs as short as your obligations allow.
