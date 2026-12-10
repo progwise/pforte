@@ -8,7 +8,7 @@
 # The base image is the one of pforte's own Dockerfile, pinned by digest; a test keeps the two the same.
 
 # --- Build: install the one dependency from the lockfile
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS build
+FROM node:22.23.5-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS build
 WORKDIR /src
 RUN npm install --global pnpm@12.11.2
 COPY . .
@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm --filter @progwise/pforte-example-relying-party deploy --prod --legacy /deploy
 
 # --- Run
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+FROM node:22.23.5-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
 LABEL org.opencontainers.image.title="pforte example application" \
       org.opencontainers.image.description="A minimal relying party that signs in with pforte. For trying things, not for production." \
       org.opencontainers.image.source="https://github.com/progwise/pforte" \
