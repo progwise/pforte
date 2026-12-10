@@ -669,27 +669,32 @@ describe.skipIf(!hasDatabase)('authorization code flow', () => {
     })
 
     /**
-     * Makes the refresh token of the newest sign-in at this client look older than it is (its first issue, and when
-     * it ends), and returns how many days the token that follows it has left after the next refresh.
+     * The refresh token of the newest sign-in at this client: how many days the one that is valid now has left, and
+     * a way to make it look older than it is (when the sign-in was, and when the token ends).
      */
-    const aged = async (clientId: string, { signedInDaysAgo, daysLeft }: { signedInDaysAgo: number; daysLeft: number }) => {
+    const refreshTokenOf = async (clientId: string) => {
       const kind = `payload->>'kind' = 'RefreshToken' and consumed_at is null`
       const { rows } = await database.pool.query<{ id: string; grant_id: string }>(
         `select id, grant_id from oidc_payloads where ${kind} and payload->>'clientId' = $1 order by created_at desc limit 1`,
         [clientId],
       )
-      const now = Math.floor(Date.now() / 1000)
-      await database.pool.query(
-        `update oidc_payloads set expires_at = to_timestamp($3), payload = payload || jsonb_build_object('iiat', $2::bigint, 'exp', $3::bigint) where id = $1`,
-        [rows[0]!.id, now - signedInDaysAgo * DAY, now + daysLeft * DAY],
-      )
-      return async () => {
-        const next = await database.pool.query<{ days: number }>(
-          `select extract(epoch from expires_at - now())::float / ${DAY} as days from oidc_payloads where ${kind} and grant_id = $1`,
-          [rows[0]!.grant_id],
-        )
-        expect(next.rows).toHaveLength(1)
-        return next.rows[0]!.days
+      const { id, grant_id: grantId } = rows[0]!
+      return {
+        async daysLeft() {
+          const valid = await database.pool.query<{ days: number }>(
+            `select extract(epoch from expires_at - now())::float / ${DAY} as days from oidc_payloads where ${kind} and grant_id = $1`,
+            [grantId],
+          )
+          expect(valid.rows).toHaveLength(1)
+          return valid.rows[0]!.days
+        },
+        async age({ signedInDaysAgo, daysLeft }: { signedInDaysAgo: number; daysLeft: number }) {
+          const now = Math.floor(Date.now() / 1000)
+          await database.pool.query(
+            `update oidc_payloads set expires_at = to_timestamp($3), payload = payload || jsonb_build_object('iiat', $2::bigint, 'exp', $3::bigint) where id = $1`,
+            [id, now - signedInDaysAgo * DAY, now + daysLeft * DAY],
+          )
+        },
       }
     }
 
@@ -697,21 +702,25 @@ describe.skipIf(!hasDatabase)('authorization code flow', () => {
       const { browser, code, verifier } = await loginAs(BACKEND)
       const secret = { authorization: basicAuth('demo-backend', 'dev-secret') }
       const tokens = (await exchangeCode(browser, BACKEND, code, verifier, secret)).json()
-      const daysLeft = await aged('demo-backend', { signedInDaysAgo: 366, daysLeft: 1 })
+      const token = await refreshTokenOf('demo-backend')
+      expect(await token.daysLeft()).toBeCloseTo(14, 1)
+      await token.age({ signedInDaysAgo: 366, daysLeft: 1 })
 
       const renewed = await browser.request('POST', '/token', { form: { grant_type: 'refresh_token', refresh_token: tokens.refresh_token }, headers: secret })
 
       expect(renewed.statusCode, renewed.body).toBe(200)
-      expect(await daysLeft()).toBeCloseTo(14, 1)
+      expect(await token.daysLeft()).toBeCloseTo(14, 1)
     })
 
     it('gives an application without a secret fourteen days from the sign-in, however often it refreshes', async () => {
       const { browser, tokens } = await issueTokens()
-      const daysLeft = await aged('demo-web', { signedInDaysAgo: 13, daysLeft: 1 })
+      const token = await refreshTokenOf('demo-web')
+      expect(await token.daysLeft()).toBeCloseTo(14, 1)
+      await token.age({ signedInDaysAgo: 13, daysLeft: 1 })
 
       expect((await refresh(browser, tokens.refresh_token)).statusCode).toBe(200)
 
-      expect(await daysLeft()).toBeCloseTo(1, 1)
+      expect(await token.daysLeft()).toBeCloseTo(1, 1)
     })
 
     it('revokes the whole grant when a used refresh token is replayed', async () => {
