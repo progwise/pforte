@@ -53,8 +53,10 @@ platforms, tests and scans, and takes the notes from "Unreleased" if the version
   `docker pull ghcr.io/progwise/pforte:<version>`. An older version would be pulled also when the new one is missing.
 - Name the new version where the documentation names one, in a pull request of its own: the status line of
   [README.md](../README.md) and its sentence on what came with the release, and the image to pin in
-  [the quick start](quick-start.md), in both READMEs of the examples, in `examples/production/compose.yaml` and in
-  `examples/swarm/.env.example`. After the release and not with it: until the tag is pushed, that image does not exist.
+  [the quick start](quick-start.md), in both READMEs of the examples, in `examples/production/compose.yaml` and in the
+  `.env.example` of both examples. `git grep -nE 'pforte:[0-9]+\.[0-9]+' -- . ':!CHANGELOG.md'` shows every place; the
+  ones in this page and in the tests stay. After the release and not with it: until the tag is pushed, that image does
+  not exist.
 - Record the run of the conformance suite in [conformance](conformance.md), if that was not done before the tag.
 - Close the milestone.
 
