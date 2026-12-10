@@ -83,11 +83,10 @@ ${user.pictureKey ? `<form class="below" method="post" action="${PICTURE}/remove
         }
         return bytes && bytes.length > 0 ? bytes : ('missing' as const)
       } catch (error) {
-        const code = (error as { code?: string }).code
-        if (code === 'FST_REQ_FILE_TOO_LARGE') return 'tooLarge' as const
-        // More than the one file, or fields the form does not have: not what this page sent.
-        if (typeof code === 'string' && code.startsWith('FST_')) return 'missing' as const
-        throw error
+        if ((error as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') return 'tooLarge' as const
+        // Whatever else the parser refuses is not what this page sent: more than the one file, fields the form
+        // does not have, a body that is no form or stops in the middle. Nothing but the parser throws in here.
+        return 'missing' as const
       }
     }
 

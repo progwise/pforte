@@ -45,4 +45,22 @@ describe('the address of a request in the log', () => {
     expect(log).not.toContain('SECRET-TOKEN-1234')
     expect(log).not.toContain('anna')
   })
+
+  it('writes no secret to the log for an address that no route answers, and answers as before', async () => {
+    const lines: string[] = []
+    const app = buildApp({ getDatabaseTime: async () => new Date(), logStream: { write: (line) => void lines.push(line) } })
+    await app.ready()
+    const key = 'Q0p3x_Zr8mT1vY-aB2cD4e'
+
+    const picture = await app.inject({ url: `/pictures/${key}/` })
+    const mistyped = await app.inject({ url: '/activat?token=SECRET-TOKEN-1234' })
+
+    expect(picture.statusCode).toBe(404)
+    expect(mistyped.json()).toEqual({ message: 'Route GET:/activat?token=SECRET-TOKEN-1234 not found', error: 'Not Found', statusCode: 404 })
+    const log = lines.join('')
+    expect(log).toContain('Route GET:/pictures/REDACTED not found')
+    expect(log).toContain('Route GET:/activat?token=REDACTED not found')
+    expect(log).not.toContain(key)
+    expect(log).not.toContain('SECRET-TOKEN-1234')
+  })
 })

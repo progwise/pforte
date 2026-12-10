@@ -6,7 +6,7 @@ import { type AdminDependencies, adminRoutes } from './admin/index.js'
 import type { InteractionDependencies } from './interaction/routes.js'
 import { interactionRoutes } from './interaction/routes.js'
 import { addSecurityHeaders } from './security/headers.js'
-import { logSerializers } from './security/log-redaction.js'
+import { logSerializers, redactUrl } from './security/log-redaction.js'
 import { brandRoutes } from './ui/brand-routes.js'
 import { createColorScheme } from './ui/color-scheme.js'
 import type { Ui } from './ui/index.js'
@@ -68,6 +68,13 @@ export const buildApp = ({ getDatabaseTime, oidc, admin, account, accountArea, m
       }
     })
   }
+
+  // An address no route answers. The answer is Fastify's own; its log line would have the address as it came,
+  // with what is secret in it, so the line is written here, with the address as every other line has it.
+  app.setNotFoundHandler((request, reply) => {
+    request.log.info(`Route ${request.method}:${redactUrl(request.url)} not found`)
+    return reply.code(404).send({ message: `Route ${request.method}:${request.url} not found`, error: 'Not Found', statusCode: 404 })
+  })
 
   app.get('/health', async (_request, reply) => {
     try {

@@ -18,10 +18,12 @@ export interface Multipart {
   file?: { field?: string; name: string; content: Buffer | string }
   /** Fields that come after the file. A form of pforte has none: this is what somebody sends who builds the request by hand. */
   fieldsAfterFile?: Record<string, string>
+  /** The body stops after the file, without the line that ends a form: what arrives when a connection or a proxy cuts an upload. */
+  unfinished?: boolean
 }
 
 /** A `multipart/form-data` body, as a browser sends it for a form with a file. */
-const multipartBody = ({ fields = {}, file, fieldsAfterFile = {} }: Multipart) => {
+const multipartBody = ({ fields = {}, file, fieldsAfterFile = {}, unfinished = false }: Multipart) => {
   const boundary = `----pforte-test-${randomBytes(8).toString('hex')}`
   const parts: Buffer[] = []
   const field = ([name, value]: [string, string]) => Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
@@ -29,10 +31,10 @@ const multipartBody = ({ fields = {}, file, fieldsAfterFile = {} }: Multipart) =
   if (file) {
     parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${file.field ?? 'file'}"; filename="${file.name}"\r\nContent-Type: text/csv\r\n\r\n`))
     parts.push(Buffer.isBuffer(file.content) ? file.content : Buffer.from(file.content))
-    parts.push(Buffer.from('\r\n'))
+    if (!unfinished) parts.push(Buffer.from('\r\n'))
   }
   parts.push(...Object.entries(fieldsAfterFile).map(field))
-  parts.push(Buffer.from(`--${boundary}--\r\n`))
+  if (!unfinished) parts.push(Buffer.from(`--${boundary}--\r\n`))
   return { contentType: `multipart/form-data; boundary=${boundary}`, body: Buffer.concat(parts) }
 }
 

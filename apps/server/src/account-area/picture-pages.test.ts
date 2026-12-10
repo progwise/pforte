@@ -202,6 +202,8 @@ describe.skipIf(!hasDatabase)('the picture of a person', () => {
       ['a form without a file', (browser: Browser) => browser.request('POST', PAGE, { form: { picture: 'me.jpg' }, headers: sameOrigin })],
       ['a file under another name', (browser: Browser) => browser.request('POST', PAGE, { multipart: { file: { field: 'other', name: 'me.jpg', content: jpeg } }, headers: sameOrigin })],
       ['a form with fields this page does not have', (browser: Browser) => browser.request('POST', PAGE, { multipart: { fields: { extra: 'x' }, file: { field: 'picture', name: 'me.jpg', content: jpeg } }, headers: sameOrigin })],
+      ['a form that stops in the middle of the file', (browser: Browser) => browser.request('POST', PAGE, { multipart: { file: { field: 'picture', name: 'me.jpg', content: jpeg }, unfinished: true }, headers: sameOrigin })],
+      ['a form that does not say where its parts end', (browser: Browser) => browser.request('POST', PAGE, { multipart: { file: { field: 'picture', name: 'me.jpg', content: jpeg } }, headers: { ...sameOrigin, 'content-type': 'multipart/form-data' } })],
     ])('asks for a file when it gets %s', async (_name, send) => {
       const browser = await signedIn(A.email)
 
