@@ -113,7 +113,7 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
     expect(await claimsOf('new.held@example.com')).toEqual(['MUC'])
 
     await page.click('button[name="removeClaim"][value="team_code"]')
-    await page.waitForSelector('input[name="removed_team_code"]', { state: 'attached' })
+    await page.waitForSelector('select[name="claimToAdd"] option[value="team_code"]', { state: 'attached' })
     expect(await page.$('#claim_team_code')).toBeNull()
     expect(await focused()).toBe('claimToAdd')
     expect(await claimsOf('new.held@example.com')).toEqual(['MUC'])
@@ -121,6 +121,41 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
     await page.click('form.parts .submit button[type="submit"]')
     await page.waitForSelector('.flash')
     expect(await claimsOf('new.held@example.com')).toEqual([])
+  })
+
+  it('sends back untouched what it showed: saving the profile alone leaves every claim as it is, also one changed elsewhere and one with a line break', async () => {
+    await h.database.pool.query(`insert into users (email, first_name, last_name) values ('new.stale@example.com', 'Neo', 'Stale')`)
+    const id = (await h.database.pool.query(`select id from users where email = 'new.stale@example.com'`)).rows[0].id as string
+    // The API takes a value with a line break. A field of one line drops the break, a field of several shows two values.
+    await h.database.pool.query(
+      `insert into user_claims (user_id, claim_type_key, value) values ($1, 'team_code', 'MUC'), ($1, 'branch_code', E'A\\nB'), ($1, 'partner_no', E'00801\\n00802'), ($1, 'partner_no', '00803')`,
+      [id],
+    )
+    const claims = async () =>
+      (await h.database.pool.query(`select claim_type_key, value from user_claims where user_id = $1 order by claim_type_key, value`, [id])).rows.map((row) => `${row.claim_type_key}=${JSON.stringify(row.value)}`)
+    await page.goto(`${origin}/manage/users/${id}`)
+
+    // A sync gives the person another team while the page is open.
+    await h.database.pool.query(`update user_claims set value = 'BER' where user_id = $1 and claim_type_key = 'team_code'`, [id])
+    await page.fill('#lastName', 'Fresh')
+    await page.click('form.parts .submit button[type="submit"]')
+    await page.waitForSelector('.flash')
+
+    expect(await page.textContent('.flash')).toContain('Neo Fresh was saved.')
+    expect(await claims()).toEqual(['branch_code="A\\nB"', 'partner_no="00801\\n00802"', 'partner_no="00803"', 'team_code="BER"'])
+
+    // The same across "Add claim" and "Remove", which send the form and get it back, and with one claim edited.
+    await h.database.pool.query(`update user_claims set value = 'HAM' where user_id = $1 and claim_type_key = 'team_code'`, [id])
+    await page.selectOption('select[name="claimToAdd"]', 'customer_no')
+    await page.click('button[name="addClaim"]')
+    await page.waitForSelector('#claim_customer_no')
+    await page.click('button[name="removeClaim"][value="customer_no"]')
+    await page.waitForSelector('select[name="claimToAdd"] option[value="customer_no"]', { state: 'attached' })
+    await page.fill('#claim_branch_code', 'MUC')
+    await page.click('form.parts .submit button[type="submit"]')
+    await page.waitForSelector('.flash')
+
+    expect(await claims()).toEqual(['branch_code="MUC"', 'partner_no="00801\\n00802"', 'partner_no="00803"', 'team_code="HAM"'])
   })
 
   it('does not show the button the Enter key presses, and the Tab key does not stop at it', async () => {
