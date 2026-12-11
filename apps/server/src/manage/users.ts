@@ -49,13 +49,15 @@ interface ProfileForm {
 }
 
 /**
- * The claims in the form. A claim type is in the form when it has a field; what the person removed from the form is
- * remembered, so that saving removes its values. A type that is neither is left alone.
+ * The claims in the form. A claim type is in the form when it has a field. The form also carries what each field
+ * showed when the page was opened: saving sends only what the administrator changed, so a claim they did not touch
+ * keeps the value it has by then, also when a sync gave it another one in the meantime.
  */
 interface ClaimsForm {
   /** What is typed into the field of each claim type, one value per line. */
   fields: Map<string, string>
-  removed: string[]
+  /** What the field of a claim the person has showed when the page was opened. A type that is here and has no field was removed from the form. */
+  shown: Map<string, string>
 }
 
 /** What is wrong with a form, by profile field and by claim type, in the API's words. */
@@ -86,17 +88,39 @@ const profileFrom = (body: Record<string, unknown> | undefined): ProfileForm => 
   isAdmin: body?.isAdmin === 'on',
 })
 
-/** The claims as the form sent them: a field `claim_<type>` for each type in the form, `removed_<type>` for each that was taken out. */
+/** The claims as the form sent them: a field `claim_<type>` for each type in the form, and `was_<type>` with what the field showed at first. */
 const claimsFrom = (body: Record<string, unknown> | undefined): ClaimsForm => {
-  const fields = new Map<string, string>()
-  const removed = new Set<string>()
+  const claims: ClaimsForm = { fields: new Map(), shown: new Map() }
   for (const [name, value] of Object.entries(body ?? {})) {
-    const [, kind, key] = /^(claim|removed)_(.+)$/.exec(name) ?? []
+    const [, kind, key] = /^(claim|was)_(.+)$/.exec(name) ?? []
     if (!key || !CLAIM_KEY.test(key) || typeof value !== 'string') continue
-    if (kind === 'claim') fields.set(key, value)
-    else removed.add(key)
+    ;(kind === 'claim' ? claims.fields : claims.shown).set(key, value)
   }
-  return { fields, removed: [...removed].filter((key) => !fields.has(key)) }
+  return claims
+}
+
+/** The claim types that were taken out of the form: saving removes their values. */
+const removedFrom = (claims: ClaimsForm) => [...claims.shown.keys()].filter((key) => !claims.fields.has(key))
+
+/**
+ * What a field holds as a browser sends it back: a field of one line cannot hold a line break and drops it. A value
+ * with one, which the API accepts, would otherwise look edited in a form nobody touched.
+ */
+const asShown = (value: string, multiValued: boolean) => (multiValued ? value : value.replace(/[\r\n]+/g, ''))
+
+/**
+ * What saving sends to the API: the claims the administrator changed, and no other. A field that still holds what it
+ * showed at first is not mentioned, nor is a field that was added and left empty; a type that was removed gets no values.
+ */
+const changedClaims = (claims: ClaimsForm) => {
+  const wanted: Record<string, string[]> = {}
+  for (const key of removedFrom(claims)) wanted[key] = []
+  for (const [key, value] of claims.fields) {
+    const values = [...new Set(lines(value))]
+    const shown = claims.shown.get(key)
+    if (shown === undefined ? values.length > 0 : lines(shown).join('\n') !== lines(value).join('\n')) wanted[key] = values
+  }
+  return wanted
 }
 
 /**
@@ -107,14 +131,12 @@ const changeClaims = (body: Record<string, unknown> | undefined, claims: ClaimsF
   const remove = text(body, 'removeClaim')
   if (CLAIM_KEY.test(remove)) {
     claims.fields.delete(remove)
-    if (!claims.removed.includes(remove)) claims.removed.push(remove)
     return { focus: 'claimToAdd' }
   }
   if (body?.addClaim === undefined) return undefined
   const add = text(body, 'claimToAdd')
   if (!CLAIM_KEY.test(add)) return { focus: 'claimToAdd' }
   if (!claims.fields.has(add)) claims.fields.set(add, '')
-  claims.removed = claims.removed.filter((key) => key !== add)
   return { focus: `claim_${add}` }
 }
 
@@ -248,7 +270,8 @@ ${checkbox({ id: 'isAdmin', label: t('manage.field.isAdmin'), checked: values.is
 
   /**
    * The claims of the form: a field for each type that is in it, and "Add claim" with the types that are not. A type
-   * that was deleted while the form was open keeps its field, so that what the API says about it has a place.
+   * that was deleted while the form was open keeps its field, so that what the API says about it has a place. What
+   * each field showed at first goes along unseen, as the browser would send the field back.
    */
   const claimsSection = (t: ReturnType<typeof viewFor>['t'], claimTypes: ClaimType[], claims: ClaimsForm, errors: Map<string, string>, focus?: string) => {
     const title = `<h2>${escapeHtml(t('manage.claims.title'))}</h2>`
@@ -260,11 +283,15 @@ ${checkbox({ id: 'isAdmin', label: t('manage.field.isAdmin'), checked: values.is
       ...[...claims.fields.keys()].filter((key) => !known.has(key)).map((key) => ({ key, description: '', valuePattern: null, multiValued: false })),
     ]
     const toAdd = claimTypes.filter((type) => !claims.fields.has(type.key))
+    const multiValued = new Map(inForm.map((type) => [type.key, type.multiValued]))
+    // Of a type that is gone nothing can be removed any more: saving would only be refused for it.
+    const shown = [...claims.shown].filter(([key]) => claims.fields.has(key) || known.has(key))
+    const removed = shown.map(([key]) => key).filter((key) => !claims.fields.has(key))
 
     const fields = inForm
       .map((type) => {
         const id = `claim_${type.key}`
-        const value = claims.fields.get(type.key) ?? ''
+        const value = asShown(claims.fields.get(type.key) ?? '', type.multiValued)
         const options = {
           id,
           label: type.key,
@@ -288,8 +315,9 @@ ${toAdd.map((type) => `<option value="${escapeHtml(type.key)}">${escapeHtml(type
     return `<section>
 <div class="heading">${title}${add}</div>
 <p class="muted">${escapeHtml(t('manage.claims.help'))}</p>
-${inForm.length ? `<div class="fields">\n${fields}\n</div>` : claims.removed.length ? '' : `<p class="muted">${escapeHtml(t('manage.claims.empty'))}</p>`}
-${claims.removed.length ? `<p class="muted">${escapeHtml(t('manage.claims.removed', { claims: claims.removed.join(', ') }))}</p>\n${claims.removed.map((key) => `<input type="hidden" name="removed_${escapeHtml(key)}" value="1">`).join('\n')}` : ''}
+${inForm.length ? `<div class="fields">\n${fields}\n</div>` : removed.length ? '' : `<p class="muted">${escapeHtml(t('manage.claims.empty'))}</p>`}
+${removed.length ? `<p class="muted">${escapeHtml(t('manage.claims.removed', { claims: removed.join(', ') }))}</p>` : ''}
+${shown.map(([key, value]) => `<input type="hidden" name="was_${escapeHtml(key)}" value="${escapeHtml(asShown(value, multiValued.get(key) ?? true))}">`).join('\n')}
 </section>`
   }
 
@@ -348,7 +376,7 @@ ${userForm(t, { action: BASE, submit: t('manage.create.submit'), creating: true,
   app.get(`${BASE}/new`, async (request, reply) => {
     const session = requireSession(request, reply)
     if (!session) return reply
-    return createPage(request, reply, session, { profile: emptyProfile(), claims: { fields: new Map(), removed: [] } })
+    return createPage(request, reply, session, { profile: emptyProfile(), claims: { fields: new Map(), shown: new Map() } })
   })
 
   app.post<{ Body: Record<string, unknown> }>(BASE, async (request, reply) => {
@@ -356,13 +384,12 @@ ${userForm(t, { action: BASE, submit: t('manage.create.submit'), creating: true,
     if (!session) return reply
     const { t } = viewFor(request, session)
     const profile = profileFrom(request.body)
-    const claims = claimsFrom(request.body)
+    // Somebody who does not exist yet has no claims: there is nothing a field showed at first, and nothing to remove.
+    const claims: ClaimsForm = { fields: claimsFrom(request.body).fields, shown: new Map() }
     const changed = changeClaims(request.body, claims)
-    // Somebody who does not exist yet has no claim that could be removed: a field taken out of the form is gone.
-    claims.removed = []
     if (changed) return createPage(request, reply, session, { profile, claims }, changed)
 
-    const wanted = Object.fromEntries([...claims.fields].map(([key, value]) => [key, lines(value)] as const).filter(([, values]) => values.length > 0))
+    const wanted = changedClaims(claims)
     const response = await api(request, session, {
       method: 'POST',
       url: '/users',
@@ -413,11 +440,11 @@ ${user.phoneSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.phoneOwn'))}</dt><dd>
 <form class="below" method="post" action="${BASE}/${user.id}/picture/remove"><button type="submit" class="secondary">${escapeHtml(t('manage.picture.remove'))}</button></form></dd>
 ` : ''}</dl>`
 
-    // The form opens with the claims the person has. One that came back from the browser says what is in it now; of
-    // what was removed there, only a claim the person still has is one that saving would take away.
-    const claimsForm: ClaimsForm = extra.claims
-      ? { fields: extra.claims.fields, removed: extra.claims.removed.filter((key) => Object.hasOwn(held, key)) }
-      : { fields: new Map(Object.entries(held).map(([key, values]) => [key, values.join('\n')])), removed: [] }
+    // The form opens with the claims the person has, and remembers them. One that came back from the browser says
+    // what is in it now and what it showed at first: that is not read again, or a claim that was changed elsewhere
+    // in the meantime would look like one the administrator had edited.
+    const now = Object.entries(held).map(([key, values]) => [key, values.join('\n')] as const)
+    const claimsForm: ClaimsForm = extra.claims ?? { fields: new Map(now), shown: new Map(now) }
 
     const content = `<p>${link(BASE, `← ${t('manage.user.back')}`)}</p>
 <h1>${escapeHtml(fullName(user) || user.email)}</h1>
@@ -462,15 +489,12 @@ ${await userPanels(ctx, request, session, user)}`
     const changed = changeClaims(request.body, claims)
     if (changed) return detail(request, reply, session, user, { profile, claims, ...changed })
 
+    const wanted = changedClaims(claims)
     // What the person has now, only to say afterwards whether anything was changed.
-    const before = await api(request, session, { method: 'GET', url: `/users/${user.id}/claims` })
-    if (before.statusCode === 401) return sessionEnded(reply)
-    const held = (before.statusCode === 200 ? before.json().claims : {}) as Record<string, string[]>
+    const before = Object.keys(wanted).length > 0 ? await api(request, session, { method: 'GET', url: `/users/${user.id}/claims` }) : undefined
+    if (before?.statusCode === 401) return sessionEnded(reply)
+    const held = (before?.statusCode === 200 ? before.json().claims : {}) as Record<string, string[]>
 
-    // A type in the form gets the values of its field, a type that was removed from it gets none, and every other is not mentioned.
-    const wanted: Record<string, string[]> = {}
-    for (const key of claims.removed) wanted[key] = []
-    for (const [key, value] of claims.fields) wanted[key] = [...new Set(lines(value))]
     const response = await api(request, session, {
       method: 'PATCH',
       url: `/users/${user.id}`,

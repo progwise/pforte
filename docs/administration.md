@@ -76,7 +76,8 @@ administration ends with the button *Continue to Administration*. A second one, 
   where a claim can have several. *Add claim* lists the claim types the person does not have yet and puts the field of the
   one you choose into the form; *Remove* takes a claim out of it. Neither changes anything yet: *Save changes* saves the
   profile and the claims together, or nothing at all when something is wrong. The form then comes back with what you
-  typed and says what is wrong, field by field.
+  typed and says what is wrong, field by field. Only the claims you edited, added or removed are written: one you did
+  not touch keeps the value it has, also when a sync changed it while the page was open.
 - **New user** has the same form, without claims to start with. Add the claims the person needs, for example the role or
   the customer number without which an application does not let them in, and *Create user* creates the person with them
   in one step, in the status "Not activated". Sending them the activation link comes next to it.
