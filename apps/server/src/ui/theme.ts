@@ -337,13 +337,26 @@ a.button, .page button { display: inline-flex; align-items: center; justify-cont
   border: 0; border-radius: var(--radius-small); background: var(--primary); color: var(--primary-text); font: 600 1rem var(--font-heading); text-decoration: none; cursor: pointer; }
 a.button.secondary, .page button.secondary { background: transparent; color: var(--link); box-shadow: inset 0 0 0 1px var(--input-border); margin-top: 0; }
 .page button.danger { background: var(--danger); color: var(--on-danger); }
-.page form.fields { display: grid; gap: 0.25rem 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
+.page form.fields, .page div.fields { display: grid; gap: 0.25rem 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
 .page form.fields.stack { grid-template-columns: minmax(0, 40rem); }
 .page form.fields .submit { align-self: end; margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .page input:not([type="checkbox"]), .page select { min-height: 3rem; }
 .page small.muted { display: block; margin: -0.25rem 0 1rem; }
-.page form.fields > label, .page form.fields > div { margin: 0; }
-.page form.fields input, .page form.fields select { margin-bottom: 0.75rem; }
+.page form.fields > label, .page form.fields > div, .page div.fields > div { margin: 0; }
+.page form.fields input, .page form.fields select, .page div.fields input, .page div.fields select { margin-bottom: 0.75rem; }
+/* A form in parts under one button: each part has its heading and its fields, and the button at the end sends them all. */
+form.parts section + section { margin-top: 0.5rem; border-top: 1px solid var(--border); }
+form.parts h2 { margin: 1rem 0 0.75rem; }
+form.parts section:first-of-type h2 { margin-top: 0; }
+form.parts .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+form.parts .add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+form.parts .add select { width: auto; min-width: 12rem; flex: 1; }
+form.parts > .submit { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+/* The button the Enter key presses: the first of its form, before the ones that only change the form. It is not seen and not reached with the Tab key. */
+form.parts .default-submit { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+/* A label with a small button beside it. */
+.label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.page button.plain { min-height: 1.5rem; padding: 0; background: transparent; color: var(--link); font: 600 0.9rem var(--font-heading); text-decoration: underline; }
 .page textarea { width: 100%; padding: 0.7rem; margin-bottom: 0.25rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--input-border); border-radius: var(--radius-small); }
 .page select { width: 100%; padding: 0.7rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--input-border); border-radius: var(--radius-small); }
 .muted { color: var(--muted); }

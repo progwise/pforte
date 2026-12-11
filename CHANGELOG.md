@@ -8,6 +8,22 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+- **Administration: a new user can be given claims, and a user's page has one button to save.** The form for a new user
+  had no field for claims, and the user's page had two forms: *Save* sent the profile alone, what was typed into the
+  claims was dropped without a word, and the page said "Nothing was changed." Both pages now have the same form with
+  the profile and the claims. *Add claim* puts the field of a claim type into the form and *Remove* takes one out;
+  *Create user* and *Save changes* save the profile and the claims together, or nothing at all. A value that does not
+  fit its claim type is named beside its field, with everything that was typed still in the form. The pages run no
+  script, as before: *Add claim* and *Remove* send the form and get it back changed. In the admin API, `POST
+  /admin/users` and `PATCH /admin/users/{id}` take an optional `claims` with the rules of `PUT
+  /admin/users/{id}/claims` (a type that is not named is left alone, an empty list removes its values), in one
+  transaction with the profile; their answers are as they were, and the `directory` scope is enough for it. **Nothing
+  needs doing.** For an installation with a `locales` folder: the texts `manage.user.save` and `manage.claims.help`
+  changed, `manage.claims.save` and `manage.claims.saved` are not shown any more (a file that replaces them still
+  loads), and new are `manage.claims.empty`, `manage.claims.add`, `manage.claims.toAdd`, `manage.claims.choose`,
+  `manage.claims.remove`, `manage.claims.removeNamed`, `manage.claims.removed` and `manage.claims.perLine`
+  ([the administration](docs/administration.md#users), [#128](https://github.com/progwise/pforte/issues/128)).
+
 ## 0.4.0 (2026-12-10)
 
 **Before you update:** back up the database. This release has two migrations (the phone number a person chose, and the
