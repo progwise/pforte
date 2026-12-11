@@ -71,10 +71,15 @@ administration ends with the button *Continue to Administration*. A second one, 
   paged ("Next users").
 - **A person's page** shows their status, when they last signed in, when they were created, and whether e-mail and phone are
   confirmed. If the person chose their phone number themselves on the account pages, it says since when: a sync or an import
-  leaves that number alone, and you can still change it in the profile ([whose number it is](sms.md#whose-number-it-is)). If the person gave themselves a [picture](account.md#a-picture), it is shown with the button *Remove picture*, for the picture that should not be there; nobody but the person can set one, and they can upload another afterwards. Below that are the **profile** (names, e-mail, mobile phone, language, and whether they are an administrator)
-  and their **claims**: one value per line for every claim type that exists, with its format and description. A form that
-  cannot be saved comes back with what you typed and says what is wrong, field by field.
-- **New user** creates a person in the status "Not activated". Sending them the activation link comes next to it.
+  leaves that number alone, and you can still change it in the profile ([whose number it is](sms.md#whose-number-it-is)). If the person gave themselves a [picture](account.md#a-picture), it is shown with the button *Remove picture*, for the picture that should not be there; nobody but the person can set one, and they can upload another afterwards. Below that is one form with the **profile** (names, e-mail, mobile phone, language, and whether they are an administrator)
+  and the person's **claims**: a field for each claim they have, with its format and description, and one value per line
+  where a claim can have several. *Add claim* lists the claim types the person does not have yet and puts the field of the
+  one you choose into the form; *Remove* takes a claim out of it. Neither changes anything yet: *Save changes* saves the
+  profile and the claims together, or nothing at all when something is wrong. The form then comes back with what you
+  typed and says what is wrong, field by field.
+- **New user** has the same form, without claims to start with. Add the claims the person needs, for example the role or
+  the customer number without which an application does not let them in, and *Create user* creates the person with them
+  in one step, in the status "Not activated". Sending them the activation link comes next to it.
 - **Actions** on a person's page depend on their status: lock and unlock, send the activation link (or activate again),
   deactivate, reset the password, sign out everywhere, and delete. Each opens a page that names the person and says what
   will happen before anything changes; deleting asks you to type the person's e-mail address. Locking, deactivating,

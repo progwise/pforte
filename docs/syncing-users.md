@@ -65,6 +65,9 @@ What to know:
   grants administrator rights. Nor does it set a picture: a person gives themselves one on [the account pages](account.md#a-picture),
   and the user in the answer has its address as `picture` (or `null`).
 - **One transaction.** If a claim is invalid, nothing is created or changed, so you never get a person with half their claims.
+- **By id, or only as a new person.** `POST /admin/users` (creates, and answers `409` when the address is known) and
+  `PATCH /admin/users/{id}` (changes the fields you give) take the same `claims`, with the same rules and in one transaction with
+  the profile. Their answer is the user alone. The `directory` scope is enough for both; only `isAdmin` needs `admin`.
 - **`phone`** is optional, in the form `+4915112345678`; `null` removes it. It is **ignored for a person who changed their number
   themselves** on the account pages: the number is theirs from then on, and your source may still hold the one they had. The user in
   the answer has `phoneSetByUserAt` (a time, or `null`) and the number pforte has, so a job can carry it back to its source

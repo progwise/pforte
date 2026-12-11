@@ -2,6 +2,22 @@ import { escapeHtml } from '../ui/pages.js'
 
 /** Small pieces of markup for the administration's pages. Everything that comes from outside is escaped here. */
 
+/** A small button beside the label of a field, such as the one that takes the field out of its form. It sends the form without checking it. */
+export interface LabelButton {
+  name: string
+  value: string
+  label: string
+  /** What the button does, said in full for a screen reader: "Remove team_code". */
+  description: string
+}
+
+const labelOf = (id: string, label: string, button?: LabelButton) => {
+  const element = `<label for="${escapeHtml(id)}">${escapeHtml(label)}</label>`
+  return button
+    ? `<div class="label-row">${element}<button type="submit" class="plain" name="${escapeHtml(button.name)}" value="${escapeHtml(button.value)}" formnovalidate aria-label="${escapeHtml(button.description)}">${escapeHtml(button.label)}</button></div>`
+    : element
+}
+
 export const field = (options: {
   id: string
   name?: string
@@ -14,11 +30,14 @@ export const field = (options: {
   error?: string
   required?: boolean
   maxLength?: number
+  /** The page opens with the cursor in this field. */
+  autofocus?: boolean
+  button?: LabelButton
 }) => {
-  const { id, name = id, label, value = '', type = 'text', list, hint, error, required, maxLength } = options
+  const { id, name = id, label, value = '', type = 'text', list, hint, error, required, maxLength, autofocus, button } = options
   return `<div>
-<label for="${escapeHtml(id)}">${escapeHtml(label)}</label>
-<input id="${escapeHtml(id)}" name="${escapeHtml(name)}" type="${type}" value="${escapeHtml(value ?? '')}"${list ? ` list="${escapeHtml(list)}"` : ''}${required ? ' required' : ''}${maxLength ? ` maxlength="${maxLength}"` : ''}${error ? ' aria-invalid="true"' : ''}>
+${labelOf(id, label, button)}
+<input id="${escapeHtml(id)}" name="${escapeHtml(name)}" type="${type}" value="${escapeHtml(value ?? '')}"${list ? ` list="${escapeHtml(list)}"` : ''}${required ? ' required' : ''}${maxLength ? ` maxlength="${maxLength}"` : ''}${error ? ' aria-invalid="true"' : ''}${autofocus ? ' autofocus' : ''}>
 ${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ''}${error ? `<small class="field-error">${escapeHtml(error)}</small>` : ''}
 </div>`
 }
@@ -48,11 +67,11 @@ export const badge = (kind: string, label: string) => `<span class="badge ${esca
 export const link = (href: string, label: string, className = '') =>
   `<a${className ? ` class="${className}"` : ''} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
 
-export const textarea = (options: { id: string; name?: string; label: string; value?: string; hint?: string; error?: string; rows?: number }) => {
-  const { id, name = id, label, value = '', hint, error, rows = 3 } = options
+export const textarea = (options: { id: string; name?: string; label: string; value?: string; hint?: string; error?: string; rows?: number; autofocus?: boolean; button?: LabelButton }) => {
+  const { id, name = id, label, value = '', hint, error, rows = 3, autofocus, button } = options
   return `<div>
-<label for="${escapeHtml(id)}">${escapeHtml(label)}</label>
-<textarea id="${escapeHtml(id)}" name="${escapeHtml(name)}" rows="${rows}"${error ? ' aria-invalid="true"' : ''}>${escapeHtml(value)}</textarea>
+${labelOf(id, label, button)}
+<textarea id="${escapeHtml(id)}" name="${escapeHtml(name)}" rows="${rows}"${error ? ' aria-invalid="true"' : ''}${autofocus ? ' autofocus' : ''}>${escapeHtml(value)}</textarea>
 ${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ''}${error ? `<small class="field-error">${escapeHtml(error)}</small>` : ''}
 </div>`
 }

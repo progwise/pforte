@@ -236,6 +236,113 @@ describe.skipIf(!hasDatabase)('admin API: users', () => {
     })
   })
 
+  describe('claims together with the profile', () => {
+    const claimsOf = async (id: string) => (await api('GET', `/users/${id}/claims`)).json().claims
+
+    it('creates a user with claims in one step, and records both', async () => {
+      const response = await api('POST', '/users', {
+        body: { email: 'with-claims@example.com', firstName: 'With', lastName: 'Claims', claims: { partner_no: ['00710', '00711'], branch_code: ['MUC'] } },
+      })
+
+      expect(response.statusCode).toBe(201)
+      const user = response.json()
+      // the answer is the user, as it is without claims
+      expect(user).toMatchObject({ email: 'with-claims@example.com', status: 'created' })
+      expect(user).not.toHaveProperty('claims')
+      expect(await claimsOf(user.id)).toEqual({ partner_no: ['00710', '00711'], branch_code: ['MUC'] })
+      expect(await auditFor('user.create', user.id)).toHaveLength(1)
+      const [event] = await auditFor('user.claims.set', user.id)
+      expect(event.details.changes).toEqual({ partner_no: { from: [], to: ['00710', '00711'] }, branch_code: { from: [], to: ['MUC'] } })
+    })
+
+    it('creates nobody when a claim is not valid, and names the claim', async () => {
+      const users = await count('users')
+      const events = await count('audit_events')
+
+      const response = await api('POST', '/users', {
+        body: { email: 'bad-claims@example.com', firstName: 'Bad', lastName: 'Claims', claims: { partner_no: ['abc'], nonsense: ['x'] } },
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(response.headers['content-type']).toMatch(/application\/problem\+json/)
+      expect(response.json().errors.map((error: { path: string }) => error.path)).toEqual(['/claims/partner_no', '/claims/nonsense'])
+      expect(await count('users')).toBe(users)
+      expect(await count('audit_events')).toBe(events)
+    })
+
+    it('answers a taken e-mail with a conflict, also when claims are given', async () => {
+      await api('POST', '/users', { body: { email: 'claims-twin@example.com', firstName: 'T', lastName: 'One' } })
+      const claims = await count('user_claims')
+
+      const response = await api('POST', '/users', { body: { email: 'claims-twin@example.com', firstName: 'T', lastName: 'Two', claims: { branch_code: ['MUC'] } } })
+
+      expect(response.statusCode).toBe(409)
+      expect(await count('user_claims')).toBe(claims)
+    })
+
+    it('changes profile and claims together: a type that is not mentioned keeps its values, an empty list removes them', async () => {
+      const created = (
+        await api('POST', '/users', { body: { email: 'patch-claims@example.com', firstName: 'Pat', lastName: 'Claims', claims: { partner_no: ['00720'], branch_code: ['MUC'], customer_no: ['10720'] } } })
+      ).json()
+
+      const response = await api('PATCH', `/users/${created.id}`, { body: { lastName: 'Changed', claims: { partner_no: ['00721'], branch_code: [] } } })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.json()).toMatchObject({ lastName: 'Changed' })
+      expect(response.json()).not.toHaveProperty('claims')
+      expect(await claimsOf(created.id)).toEqual({ partner_no: ['00721'], customer_no: ['10720'] })
+      expect((await auditFor('user.update', created.id))[0].details.changes).toEqual({ lastName: { from: 'Claims', to: 'Changed' } })
+      // the second event of its kind: the first recorded the claims the user was created with
+      expect((await auditFor('user.claims.set', created.id)).at(-1).details.changes).toEqual({
+        partner_no: { from: ['00720'], to: ['00721'] },
+        branch_code: { from: ['MUC'], to: [] },
+      })
+    })
+
+    it('accepts claims alone, and leaves the claims alone when none are given', async () => {
+      const created = (await api('POST', '/users', { body: { email: 'only-claims@example.com', firstName: 'Only', lastName: 'Claims' } })).json()
+
+      const response = await api('PATCH', `/users/${created.id}`, { body: { claims: { branch_code: ['BER'] } } })
+      expect(response.statusCode).toBe(200)
+      expect(response.json().updatedAt).toBe(created.updatedAt)
+      expect(await auditFor('user.update', created.id)).toHaveLength(0)
+
+      await api('PATCH', `/users/${created.id}`, { body: { firstName: 'Lonely' } })
+      expect(await claimsOf(created.id)).toEqual({ branch_code: ['BER'] })
+      // the same claims again: nothing is written or recorded
+      await api('PATCH', `/users/${created.id}`, { body: { claims: { branch_code: ['BER'] } } })
+      expect(await auditFor('user.claims.set', created.id)).toHaveLength(1)
+    })
+
+    it('changes nothing when a claim is not valid, the profile neither', async () => {
+      const created = (await api('POST', '/users', { body: { email: 'rollback@example.com', firstName: 'Roll', lastName: 'Back', claims: { branch_code: ['MUC'] } } })).json()
+
+      const response = await api('PATCH', `/users/${created.id}`, { body: { firstName: 'Rolled', claims: { branch_code: ['BER'], partner_no: ['abc'] } } })
+
+      expect(response.statusCode).toBe(400)
+      expect(response.json().errors).toEqual([expect.objectContaining({ path: '/claims/partner_no' })])
+      expect((await api('GET', `/users/${created.id}`)).json().firstName).toBe('Roll')
+      expect(await claimsOf(created.id)).toEqual({ branch_code: ['MUC'] })
+      expect(await auditFor('user.update', created.id)).toHaveLength(0)
+    })
+
+    it('answers 404 for claims of somebody who does not exist', async () => {
+      expect((await api('PATCH', '/users/0190f6a8-0000-7000-8000-000000000000', { body: { claims: { branch_code: ['MUC'] } } })).statusCode).toBe(404)
+    })
+
+    it('needs only the directory scope for the claims', async () => {
+      const created = await api('POST', '/users', { token: directoryToken, body: { email: 'dir-claims@example.com', firstName: 'Dir', lastName: 'Claims', claims: { branch_code: ['MUC'] } } })
+      expect(created.statusCode).toBe(201)
+
+      const changed = await api('PATCH', `/users/${created.json().id}`, { token: directoryToken, body: { claims: { branch_code: ['BER'] } } })
+      expect(changed.statusCode).toBe(200)
+      expect(await claimsOf(created.json().id)).toEqual({ branch_code: ['BER'] })
+      // administrator rights stay with the admin scope, with or without claims
+      expect((await api('PATCH', `/users/${created.json().id}`, { token: directoryToken, body: { isAdmin: true, claims: { branch_code: ['MUC'] } } })).statusCode).toBe(403)
+      expect(await claimsOf(created.json().id)).toEqual({ branch_code: ['BER'] })
+    })
+  })
+
   describe('upsert by e-mail', () => {
     const upsert = (email: string, body: Record<string, unknown>) =>
       api('PUT', `/users/by-email/${encodeURIComponent(email)}`, { body })

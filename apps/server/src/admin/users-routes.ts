@@ -112,6 +112,10 @@ export const usersRoutes =
         schema: {
           tags: ['Users'],
           summary: 'Create a user',
+          description:
+            'The user starts in the status `created`. With `claims`, the user gets the values given for these claim types (see ' +
+            'PUT /users/{id}/claims), in the same transaction: if a claim is invalid, the user is not created either. The `directory` ' +
+            'scope is enough for a user with claims; only `isAdmin` needs the `admin` scope.',
           body: z.object({
             email,
             firstName: name,
@@ -119,14 +123,21 @@ export const usersRoutes =
             phone: phone.optional(),
             language: language.optional(),
             isAdmin: z.boolean().optional(),
+            claims: claimValues.optional(),
           }),
           response: { 201: userSchema, ...ERROR_RESPONSES },
         },
       },
       async (request, reply) => {
         if (request.body.isAdmin !== undefined && !hasScope(request, 'admin')) return adminOnly(reply)
+        const { claims, ...profile } = request.body
         try {
-          const user = await db.transaction((tx) => createUser(tx, requestContext(request), request.body))
+          const user = await db.transaction(async (tx) => {
+            const context = requestContext(request)
+            const created = await createUser(tx, context, profile)
+            if (claims) await setUserClaims(tx, context, created, claims)
+            return created
+          })
           return reply.code(201).header('Location', `/admin/users/${user.id}`).send(toUserDto(user, issuer))
         } catch (error) {
           if (isUniqueViolation(error)) return conflict(reply)
@@ -197,7 +208,11 @@ export const usersRoutes =
           summary: 'Change a user',
           description:
             'Only the fields given are changed. Nothing is written when nothing differs. A new `phone` is stored as not confirmed, also ' +
-            'for a person who chose their number themselves (`phoneSetByUserAt`): this is how an administrator corrects one.',
+            'for a person who chose their number themselves (`phoneSetByUserAt`): this is how an administrator corrects one.\n\n' +
+            'With `claims`, replaces the values of exactly the claim types given (see PUT /users/{id}/claims): a type that is not ' +
+            'mentioned keeps its values, an empty list removes them. Profile and claims are changed in one transaction: if a claim is ' +
+            'invalid, the profile is not changed either. The `directory` scope is enough for the claims; only `isAdmin` needs the ' +
+            '`admin` scope.',
           params: z.object({ id: z.uuid() }),
           body: z
             .object({
@@ -207,6 +222,7 @@ export const usersRoutes =
               phone: phone.nullable().optional(),
               language: language.optional(),
               isAdmin: z.boolean().optional(),
+              claims: claimValues.optional(),
             })
             .refine((body) => Object.keys(body).length > 0, 'Give at least one field to change'),
           response: { 200: userSchema, ...ERROR_RESPONSES },
@@ -214,10 +230,15 @@ export const usersRoutes =
       },
       async (request, reply) => {
         if (request.body.isAdmin !== undefined && !hasScope(request, 'admin')) return adminOnly(reply)
+        const { claims, ...profile } = request.body
         try {
           const result = await db.transaction(async (tx) => {
+            const context = requestContext(request)
             const user = await findUserById(tx, request.params.id)
-            return user ? updateUser(tx, requestContext(request), user, request.body) : undefined
+            if (!user) return undefined
+            const updated = await updateUser(tx, context, user, profile)
+            if (claims) await setUserClaims(tx, context, updated.user, claims)
+            return updated
           })
           return result ? toUserDto(result.user, issuer) : notFound(reply)
         } catch (error) {

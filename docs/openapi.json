@@ -256,6 +256,7 @@
         "tags": [
           "Users"
         ],
+        "description": "The user starts in the status `created`. With `claims`, the user gets the values given for these claim types (see PUT /users/{id}/claims), in the same transaction: if a claim is invalid, the user is not created either. The `directory` scope is enough for a user with claims; only `isAdmin` needs the `admin` scope.",
         "requestBody": {
           "required": true,
           "content": {
@@ -288,6 +289,19 @@
                   },
                   "isAdmin": {
                     "type": "boolean"
+                  },
+                  "claims": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,62}$"
+                    },
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -1447,7 +1461,7 @@
         "tags": [
           "Users"
         ],
-        "description": "Only the fields given are changed. Nothing is written when nothing differs. A new `phone` is stored as not confirmed, also for a person who chose their number themselves (`phoneSetByUserAt`): this is how an administrator corrects one.",
+        "description": "Only the fields given are changed. Nothing is written when nothing differs. A new `phone` is stored as not confirmed, also for a person who chose their number themselves (`phoneSetByUserAt`): this is how an administrator corrects one.\n\nWith `claims`, replaces the values of exactly the claim types given (see PUT /users/{id}/claims): a type that is not mentioned keeps its values, an empty list removes them. Profile and claims are changed in one transaction: if a claim is invalid, the profile is not changed either. The `directory` scope is enough for the claims; only `isAdmin` needs the `admin` scope.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1487,6 +1501,19 @@
                   },
                   "isAdmin": {
                     "type": "boolean"
+                  },
+                  "claims": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,62}$"
+                    },
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               }
