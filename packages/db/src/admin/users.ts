@@ -55,7 +55,10 @@ export interface UserFilters {
 }
 
 export interface ListUsersOptions extends UserFilters {
-  /** Keyset paging: ids are time-ordered, so this is stable while users are added. */
+  /**
+   * Keyset paging: only users whose id comes after this one. Ids are time-ordered, so nobody comes twice and users who
+   * are added come later, except one whose insert was not committed yet when a later id was read as the cursor.
+   */
   after?: string
   limit: number
 }
