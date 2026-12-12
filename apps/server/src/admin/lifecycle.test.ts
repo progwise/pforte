@@ -142,6 +142,75 @@ describe.skipIf(!hasDatabase)('admin API: user lifecycle', () => {
       await act(user.id, 'unlock')
     })
 
+    describe('unlocking with `ifOwnLockAt`', () => {
+      const unlock = (id: string, ifOwnLockAt: unknown, token = h.directoryToken) => h.api('POST', `/users/${id}/unlock`, { token, body: { ifOwnLockAt } })
+
+      it('lifts the lock the caller set and read', async () => {
+        const user = await seeded('emma.vogel@example.com')
+        const locked = (await act(user.id, 'lock', h.directoryToken)).json()
+
+        const response = await unlock(user.id, locked.lockedAt)
+
+        expect(response.statusCode).toBe(200)
+        expect(response.json()).toMatchObject({ status: 'active', ...NOT_LOCKED })
+      })
+
+      it('leaves the lock an administrator set after lifting the caller\'s: between the reading of a run and its call', async () => {
+        const user = await seeded('emma.vogel@example.com')
+        const admin = await seeded('admin@example.com')
+        // The run reads its own lock in the list. Before it calls, an administrator unlocks and locks again.
+        await act(user.id, 'lock', h.directoryToken)
+        const read = ((await h.api('GET', '/users?status=locked&limit=200', { token: h.directoryToken })).json().items as { id: string; lockedAt: string; lockedBy: unknown }[]).find((item) => item.id === user.id)!
+        expect(read.lockedBy).toEqual({ type: 'client', id: 'demo-import' })
+        const person = await h.personToken()
+        await act(user.id, 'unlock', person)
+        await act(user.id, 'lock', person)
+
+        const response = await unlock(user.id, read.lockedAt)
+
+        expect(response.statusCode).toBe(409)
+        expect(response.json().detail).toMatch(/not locked by you/)
+        expect((await h.api('GET', `/users/${user.id}`)).json()).toMatchObject({ status: 'locked', lockedBy: { type: 'user', id: admin.id } })
+        // No unlock is recorded for the call that was refused: the newest is the administrator's.
+        expect((await h.audit('user.unlock', user.id)).at(-1)).toMatchObject({ actor_type: 'user', actor_id: admin.id })
+        await act(user.id, 'unlock')
+      })
+
+      it('leaves a lock of another application, a lock of its own from another time, and a user who is not locked', async () => {
+        const user = await seeded('emma.vogel@example.com')
+        const byAdminClient = (await act(user.id, 'lock')).json()
+        expect((await unlock(user.id, byAdminClient.lockedAt)).statusCode).toBe(409)
+        await act(user.id, 'unlock')
+
+        const own = (await act(user.id, 'lock', h.directoryToken)).json()
+        expect((await unlock(user.id, new Date(new Date(own.lockedAt).getTime() - 1).toISOString())).statusCode).toBe(409)
+        expect((await h.api('GET', `/users/${user.id}`)).json().status).toBe('locked')
+        await act(user.id, 'unlock')
+
+        expect((await unlock(user.id, own.lockedAt)).statusCode).toBe(409)
+      })
+
+      it('lifts only one of two calls for the same lock', async () => {
+        const user = await seeded('emma.vogel@example.com')
+        const locked = (await act(user.id, 'lock', h.directoryToken)).json()
+
+        const answers = await Promise.all([unlock(user.id, locked.lockedAt), unlock(user.id, locked.lockedAt)])
+
+        expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409])
+      })
+
+      it('rejects what is not a time, and unlocks as before without a body or with an empty one', async () => {
+        const user = await seeded('emma.vogel@example.com')
+        await act(user.id, 'lock')
+
+        expect((await unlock(user.id, 'yesterday')).statusCode).toBe(400)
+        expect((await h.api('GET', `/users/${user.id}`)).json().status).toBe('locked')
+        expect((await h.api('POST', `/users/${user.id}/unlock`, { body: {} })).json()).toMatchObject({ status: 'active' })
+        await act(user.id, 'lock')
+        expect((await act(user.id, 'unlock')).json()).toMatchObject({ status: 'active' })
+      })
+    })
+
     it('says nothing about a lock for a user who is not locked, whatever the row still holds', async () => {
       const user = await seeded('emma.vogel@example.com')
       await h.database.pool.query(`update users set locked_at = now(), locked_by_type = 'client', locked_by_id = 'left-over' where id = $1`, [user.id])
