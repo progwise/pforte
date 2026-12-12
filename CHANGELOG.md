@@ -21,8 +21,14 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
     `MIGRATE_ON_START` do it. For the users who are locked at that moment it takes who locked them from the newest
     `user.lock` event of the audit log. Where the log has none, `lockedBy` stays `null`, and a sync reads that as
     "not mine".
-  - **A sync that already unlocks** should compare `lockedBy.id` with its own `client_id` from now on. One that
-    keeps its own list of whom it locked can drop the list.
+  - **`POST /admin/users/{id}/unlock` takes an optional `ifOwnLockAt`**, the `lockedAt` of the user as the caller
+    read it. The lock is then lifted only if it is still that lock and the caller set it; otherwise the answer is
+    `409` and nothing changes. So a lock an administrator sets between the reading of a run and its call stays.
+    Without a body the call is as it was.
+  - **A sync that already unlocks** should compare `lockedBy.id` with its own `client_id` from now on, unlock with
+    `ifOwnLockAt`, and unlock only people whose update pforte accepted. One that keeps its own list of whom it
+    locked can drop the list. The script of the guide does all three and ends with an error when pforte refuses a
+    lock or an unlock.
   - **Deactivating a locked user ends the lock**: activated again, they are not locked, as before, and the time of
     the lock is no longer kept in the meantime.
   - For an installation with a `locales` folder, new texts: `manage.fact.locked`, `manage.fact.lockedBy.user`,
