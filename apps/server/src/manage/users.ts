@@ -4,7 +4,7 @@ import { escapeHtml } from '../ui/pages.js'
 import { lines } from './common.js'
 import { MANAGE_PATH } from './constants.js'
 import type { ManageContext, ManageSession } from './context.js'
-import { badge, checkbox, field, link, select } from './html.js'
+import { badge, checkbox, field, formHead, link, select } from './html.js'
 import { actionButtons, registerUserActions, userPanels } from './user-actions.js'
 import { backToList, cameFromView, type STATUSES, withList } from './user-list-view.js'
 import { registerUsersList } from './users-list.js'
@@ -299,7 +299,7 @@ ${body}
   ) => {
     const part = options.level === 1 ? 'h2' : 'h3'
     return `<div class="panel"><form class="parts" method="post" action="${escapeHtml(options.action)}">
-<div class="form-head"><h${options.level}>${escapeHtml(options.title)}</h${options.level}><div class="buttons">${link(options.back, t('manage.cancel'), 'button secondary')} <button type="submit">${escapeHtml(options.submit)}</button></div></div>
+${formHead({ title: options.title, level: options.level, submit: options.submit, cancel: { href: options.back, label: t('manage.cancel') } })}
 <section>
 <${part}>${escapeHtml(t('manage.user.profile'))}</${part}>
 <div class="fields">

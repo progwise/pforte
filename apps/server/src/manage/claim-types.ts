@@ -3,7 +3,7 @@ import { escapeHtml } from '../ui/pages.js'
 import { createCommon, jsonOf, text, withAlert } from './common.js'
 import { MANAGE_PATH } from './constants.js'
 import type { ManageContext, ManageSession } from './context.js'
-import { checkbox, field, link } from './html.js'
+import { checkbox, field, formHead, link } from './html.js'
 
 const BASE = `${MANAGE_PATH}/claim-types`
 const SECTION = 'claim-types'
@@ -82,10 +82,11 @@ ${rows}
 </tbody></table></div>`
     : `<p class="muted">${escapeHtml(t('manage.claimTypes.none'))}</p>`
 }
-<h2>${escapeHtml(t('manage.claimTypes.new'))}</h2>
-<div class="panel"><form class="fields" method="post" action="${BASE}">
+<div class="panel"><form method="post" action="${BASE}">
+${formHead({ title: t('manage.claimTypes.new'), level: 2, submit: t('manage.claimTypes.create') })}
+<div class="fields">
 ${fields(t, extra.form ?? { key: '', description: '', valuePattern: '', multiValued: false }, extra.errors ?? {}, true)}
-<div class="submit"><button type="submit">${escapeHtml(t('manage.claimTypes.create'))}</button></div>
+</div>
 </form></div>`
     const html = page(request, reply, session, SECTION, t('manage.claimTypes.title'), content)
     return reply.code(extra.status ?? 200).type('text/html').send(extra.error ? withAlert(html, extra.error) : html)
@@ -132,10 +133,11 @@ ${fields(t, extra.form ?? { key: '', description: '', valuePattern: '', multiVal
   const detail = (request: FastifyRequest, reply: FastifyReply, session: ManageSession, type: ApiClaimType, extra: { form?: ClaimTypeForm; errors?: Record<string, string>; error?: string; status?: number } = {}) => {
     const { t } = viewFor(request, session)
     const content = `<p>${link(BASE, `← ${t('manage.claimTypes.back')}`)}</p>
-<h1>${escapeHtml(type.key)}</h1>
-<div class="panel"><form class="fields" method="post" action="${hrefOf(type.key)}">
+<div class="panel"><form method="post" action="${hrefOf(type.key)}">
+${formHead({ title: type.key, level: 1, submit: t('manage.claimTypes.save'), cancel: { href: BASE, label: t('manage.cancel') } })}
+<div class="fields">
 ${fields(t, extra.form ?? formOf(type), extra.errors ?? {}, false)}
-<div class="submit"><button type="submit">${escapeHtml(t('manage.claimTypes.save'))}</button></div>
+</div>
 </form></div>
 <h2>${escapeHtml(t('manage.claimTypes.usedBy'))}</h2>
 <div class="panel">${

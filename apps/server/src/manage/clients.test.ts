@@ -75,6 +75,18 @@ describe.skipIf(!hasDatabase)('the administration: clients', () => {
       expect(page.body).toContain('href="/manage/clients/new?kind=machine"')
     })
 
+    it('has "Cancel" and the button that creates beside the heading of the form, and none below the fields', async () => {
+      for (const [kind, title] of [['application', 'New application'], ['machine', 'New machine']] as const) {
+        const page = plain((await get(`/manage/clients/new?kind=${kind}`)).body)
+
+        expect(page).toContain(
+          `<form method="post" action="/manage/clients?kind=${kind}">\n<div class="form-head"><h1>${title}</h1><div class="buttons"><a class="button secondary" href="/manage/clients">Cancel</a> <button type="submit">Create client</button></div></div>`,
+        )
+        expect(page.match(/<h1>/g)).toHaveLength(1)
+        expect(page.split('<main')[1]!.match(/<button/g)).toHaveLength(1)
+      }
+    })
+
     it('creates a public application, which has no secret', async () => {
       const response = await post('/manage/clients?kind=application', application())
       const page = await follow(response)
@@ -157,6 +169,34 @@ describe.skipIf(!hasDatabase)('the administration: clients', () => {
       expect(page).not.toContain('/rotate-secret')
     })
 
+    it('has the button of each form beside its heading: settings and claims are saved each by their own, and nothing cancels both', async () => {
+      const page = plain((await get('/manage/clients/zz-web')).body)
+      const forms = page.split('<main')[1]!.split('<form ').slice(1).map((form) => form.split('</form>')[0]!)
+
+      expect(forms).toHaveLength(2)
+      expect(forms[0]).toMatch(/^method="post" action="\/manage\/clients\/zz-web">\n<div class="form-head"><h2>Settings<\/h2><div class="buttons"><button type="submit">Save<\/button><\/div><\/div>/)
+      expect(forms[1]).toMatch(/^method="post" action="\/manage\/clients\/zz-web\/claim-types">\n<div class="form-head"><h2>Claims this client receives<\/h2><div class="buttons"><button type="submit">Save claims<\/button><\/div><\/div>/)
+      for (const form of forms) expect(form.match(/<button/g)).toHaveLength(1)
+      expect(forms[0]).not.toContain('name="claimType"')
+      expect(forms[1]).not.toContain('name="name"')
+      expect(page).not.toContain('>Cancel</a>')
+    })
+
+    it('says that something went wrong when the claim types cannot be read, and not that there are none', async () => {
+      await h.database.pool.query(`alter table claim_types rename to claim_types_away`)
+      try {
+        const page = await get('/manage/clients/zz-web')
+
+        expect(page.statusCode).toBe(500)
+        expect(page.body).toContain('<h1>Something went wrong</h1>')
+        expect(page.body).not.toContain('No claim types exist yet.')
+        expect(page.body).not.toContain('<form method="post" action="/manage/clients/zz-web">')
+      } finally {
+        await h.database.pool.query(`alter table claim_types_away rename to claim_types`)
+      }
+      expect((await get('/manage/clients/zz-web')).body).toContain('name="claimType" value="team_code"')
+    })
+
     it('saves changes and says when there were none', async () => {
       const saved = await follow(await post('/manage/clients/zz-web', application({ name: 'Webshop', redirectUris: 'https://shop.example.com/a\nhttps://shop.example.com/b' })))
 
@@ -219,7 +259,8 @@ describe.skipIf(!hasDatabase)('the administration: clients', () => {
       const page = plain((await get('/manage/clients/pforte-admin-ui')).body)
 
       expect(page).toContain('belongs to pforte itself')
-      expect(page).not.toContain('<form class="fields" method="post" action="/manage/clients/pforte-admin-ui">')
+      expect(page.split('<main')[1]).not.toContain('<form')
+      expect(page).not.toContain('<button type="submit">Save')
       expect(page).not.toContain('/pforte-admin-ui/delete')
 
       expect((await post('/manage/clients/pforte-admin-ui', application({ name: 'Mine' }))).statusCode).toBe(409)
