@@ -344,19 +344,35 @@ a.button.secondary, .page button.secondary { background: transparent; color: var
 .page small.muted { display: block; margin: -0.25rem 0 1rem; }
 .page form.fields > label, .page form.fields > div, .page div.fields > div { margin: 0; }
 .page form.fields input, .page form.fields select, .page div.fields input, .page div.fields select { margin-bottom: 0.75rem; }
-/* A form in parts under one button: each part has its heading and its fields, and the button at the end sends them all. */
+/* A form in parts: its heading with "Cancel" and the button that sends it, then each part with its heading and fields. */
+form.parts .form-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;
+  margin: -1rem -1.25rem 1rem; padding: 0.75rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+form.parts .form-head h1, form.parts .form-head h2 { margin: 0; font: 600 1.35rem/1.3 var(--font-heading); }
+form.parts .form-head .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+/* The heading stays in sight while its form is scrolled, where it fits one line and leaves room below it: not on a
+   phone, where it would take a third of what the keyboard leaves. What is scrolled to stops below it. */
+@media (min-width: 40rem) and (min-height: 32rem) {
+  form.parts .form-head { position: sticky; top: 0; z-index: 1; }
+  html:has(form.parts .form-head) { scroll-padding-top: 5.5rem; }
+}
 form.parts section + section { margin-top: 0.5rem; border-top: 1px solid var(--border); }
-form.parts h2 { margin: 1rem 0 0.75rem; }
-form.parts section:first-of-type h2 { margin-top: 0; }
-form.parts .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
-form.parts .add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
-form.parts .add select { width: auto; min-width: 12rem; flex: 1; }
-form.parts > .submit { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
-/* The button the Enter key presses: the first of its form, before the ones that only change the form. It is not seen and not reached with the Tab key. */
-form.parts .default-submit { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
-/* A label with a small button beside it. */
-.label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
-.page button.plain { min-height: 1.5rem; padding: 0; background: transparent; color: var(--link); font: 600 0.9rem var(--font-heading); text-decoration: underline; }
+form.parts section > h2, form.parts section > h3 { margin: 1rem 0 0.75rem; font: 600 1.15rem var(--font-heading); }
+form.parts section:first-of-type > h2, form.parts section:first-of-type > h3 { margin-top: 0; }
+/* The claims of a user: a row for each claim type, with a box that says whether the person has the claim. */
+table.claims { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.claims th, table.claims td { padding: 0.6rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+table.claims tbody tr:last-child th, table.claims tbody tr:last-child td { border-bottom: 0; }
+table.claims thead th { font: 600 0.85rem var(--font-heading); color: var(--muted); }
+table.claims thead th:first-child { width: 5.5rem; text-align: center; }
+table.claims thead th:nth-child(2) { width: 32%; }
+table.claims tbody th { font-weight: 400; overflow-wrap: anywhere; }
+table.claims tbody th label { margin: 0; padding-top: 0.75rem; }
+table.claims label.include { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0; }
+table.claims td input:not([type="checkbox"]), table.claims td textarea { margin: 0; }
+.page table.claims small { display: block; margin: 0.25rem 0 0; }
+/* A row whose box is not ticked steps back. Its field can still be typed into: nothing here runs a script that could close and open it. */
+table.claims tr:not(:has(input[type="checkbox"]:checked)) th label { font-weight: 400; color: var(--muted); }
+table.claims tr:not(:has(input[type="checkbox"]:checked)) :is(input[type="text"], textarea):not(:focus) { background: var(--background); border-color: var(--border); }
 .page textarea { width: 100%; padding: 0.7rem; margin-bottom: 0.25rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--input-border); border-radius: var(--radius-small); }
 .page select { width: 100%; padding: 0.7rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--input-border); border-radius: var(--radius-small); }
 .muted { color: var(--muted); }
@@ -463,6 +479,15 @@ details.menu { display: none; }
   .page { margin-top: 1rem; }
   .page > h1 { margin-bottom: 1rem; font-size: 1.45rem; }
   .panel { padding: 1rem; }
+  form.parts .form-head { margin-inline: -1rem; padding-inline: 1rem; }
+  /* The claims: the box and the name in one line, the field below them at the full width. */
+  table.claims, table.claims tbody, table.claims td, table.claims tbody th { display: block; }
+  table.claims thead { display: none; }
+  table.claims tbody tr { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+  table.claims tbody tr:last-child { border-bottom: 0; }
+  table.claims tbody th, table.claims tbody td { padding: 0; border: 0; }
+  table.claims tbody td:last-child { grid-column: 1 / -1; padding-bottom: 0.4rem; }
+  table.claims label.include { justify-content: flex-start; }
   /* A list whose columns do not fit: the cells of a row are stacked, each named by the heading of its column. */
   table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; }
   table.stack { border-radius: 0; box-shadow: none; }

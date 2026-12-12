@@ -25,8 +25,8 @@ and each is described below:
   numbered pages now, and starts with ten users sorted by name where it showed 25 in the order they were created.
 
 These show without your doing: the list of users in the administration has a search field, filters, headings that
-sort and a bar with pages; the form of a user saves profile and claims with one button, also for a new user; the page
-of a locked user says who locked them; and the overview of the account pages has *Change language*. The admin API has
+sort and a bar with pages; the form of a user saves profile and claims with one button beside its heading, also for a
+new user, and has a row with a tick box for every claim type; the page of a locked user says who locked them; and the overview of the account pages has *Change language*. The admin API has
 three new fields on a user (`lockedAt`, `lockedBy`, `languageSetByUserAt`), new parameters on `GET /admin/users`
 (`claimSet`, `claimNotSet`, and `page` with `sort` and `order`, whose answer has `total`), an optional `claims` on
 `POST /admin/users` and `PATCH /admin/users/{id}`, and an optional `ifOwnLockAt` on `POST /admin/users/{id}/unlock`.
@@ -85,18 +85,30 @@ and changed texts for an installation with a `locales` folder; the entries below
 - **Administration: a new user can be given claims, and a user's page has one button to save.** The form for a new user
   had no field for claims, and the user's page had two forms: *Save* sent the profile alone, what was typed into the
   claims was dropped without a word, and the page said "Nothing was changed." Both pages now have the same form with
-  the profile and the claims. *Add claim* puts the field of a claim type into the form and *Remove* takes one out;
-  *Create user* and *Save changes* save the profile and the claims together, or nothing at all. A value that does not
-  fit its claim type is named beside its field, with everything that was typed still in the form. The pages run no
-  script, as before: *Add claim* and *Remove* send the form and get it back changed. In the admin API, `POST
-  /admin/users` and `PATCH /admin/users/{id}` take an optional `claims` with the rules of `PUT
-  /admin/users/{id}/claims` (a type that is not named is left alone, an empty list removes its values), in one
-  transaction with the profile; their answers are as they were, and the `directory` scope is enough for it. **Nothing
-  needs doing.** For an installation with a `locales` folder: the texts `manage.user.save` and `manage.claims.help`
-  changed, `manage.claims.save` and `manage.claims.saved` are not shown any more (a file that replaces them still
-  loads), and new are `manage.claims.empty`, `manage.claims.add`, `manage.claims.toAdd`, `manage.claims.choose`,
-  `manage.claims.remove`, `manage.claims.removeNamed`, `manage.claims.removed` and `manage.claims.perLine`
-  ([the administration](docs/administration.md#users), [#128](https://github.com/progwise/pforte/issues/128)).
+  the profile and the claims, and *Create user* and *Save changes* save the two together, or nothing at all.
+  - **The claims are a table with a row for every claim type**, by name: a box *Include* that says whether the person
+    has the claim, the name with its description, and the field for the value, with its format and one value per line
+    where a claim can have several. A new user starts with no box ticked, a user's page with the boxes of the claims
+    the person has. Unticking a claim the person has removes it when the form is saved, and not before. A claim you
+    did not touch keeps the value it has, also when a sync changed it while the page was open.
+  - **The form never guesses.** The pages run no script, as before, so a field stays open while its box is not ticked.
+    A ticked box without a value, and a value beside a box that is not ticked, are both refused at their row: nothing
+    is saved, everything that was typed is still in the form, and the page opens at that row. The same goes for a
+    value that does not fit its claim type.
+  - **"Cancel" and the button that saves are beside the heading of the form**, *Cancel* on the left, and no longer
+    below the last claim. On a screen that is wide and high enough the heading stays in sight while the form is
+    scrolled; on a phone it scrolls away, and each claim has its field below its name. *Cancel* leads back to the list
+    as you left it ([#142](https://github.com/progwise/pforte/issues/142)).
+  - **In the admin API, `POST /admin/users` and `PATCH /admin/users/{id}` take an optional `claims`** with the rules
+    of `PUT /admin/users/{id}/claims` (a type that is not named is left alone, an empty list removes its values), in
+    one transaction with the profile; their answers are as they were, and the `directory` scope is enough for it.
+
+  **Nothing needs doing.** For an installation with a `locales` folder: the texts `manage.user.save` and
+  `manage.claims.help` changed, `manage.claims.save` and `manage.claims.saved` are not shown any more (a file that
+  replaces them still loads), and new are `manage.user.edit`, `manage.claims.include`, `manage.claims.includeNamed`,
+  `manage.claims.name`, `manage.claims.value`, `manage.claims.valueMissing`, `manage.claims.notIncluded` and
+  `manage.claims.perLine` ([the administration](docs/administration.md#users),
+  [#128](https://github.com/progwise/pforte/issues/128)).
 
 ### Changed
 

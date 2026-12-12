@@ -6,8 +6,8 @@ import { type AdminHarness, createAdminHarness } from '../test/admin-harness.js'
 
 /**
  * The form of a user in a real browser. What the server does with it is tested without one (`users.test.ts`); this
- * is about what only a browser decides: which button the Enter key presses in a form that has several, where the
- * cursor is after "Add claim", and that the buttons which only change the form do not wait for the form to be complete.
+ * is about what only a browser decides: which button the Enter key presses, what a form sends back that nobody
+ * touched, and where the heading of the form with its two buttons is while a long list of claims is scrolled.
  */
 
 const ADMIN = 'admin@example.com'
@@ -76,31 +76,23 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
   const claimsOf = async (email: string) =>
     (await h.database.pool.query(`select value from user_claims where claim_type_key = 'team_code' and user_id = (select id from users where email = $1)`, [email])).rows.map((row) => row.value)
 
-  it('adds a claim to the form of a new user before the form is complete, and the Enter key creates the user with it', async () => {
+  it('creates a user with a claim with the Enter key: the one button of the form is the one it presses', async () => {
     await page.goto(`${origin}/manage/users/new`)
     await page.fill('#firstName', 'Neo')
-
-    // Last name and e-mail are required and still empty: "Add claim" does not wait for them.
-    await page.selectOption('select[name="claimToAdd"]', 'team_code')
-    await page.click('button[name="addClaim"]')
-    await page.waitForSelector('#claim_team_code')
-    expect(await focused()).toBe('claim_team_code')
-    expect(await page.inputValue('#firstName')).toBe('Neo')
-    expect(await page.title()).toContain('New user')
-
-    await page.keyboard.type('MUC')
+    await page.check('input[name="include_team_code"]')
+    await page.fill('#claim_team_code', 'MUC')
     await page.fill('#lastName', 'Enter')
     await page.fill('#email', 'new.enter@example.com')
-    // Before the button that saves there are others in the form ("Add claim", "Remove"). Enter is not one of them.
     await page.press('#email', 'Enter')
     await page.waitForURL(/\/manage\/users\/[0-9a-f-]{36}$/)
 
     expect(await page.textContent('.flash')).toContain('Neo Enter was created.')
+    expect(await page.isChecked('input[name="include_team_code"]')).toBe(true)
     expect(await page.inputValue('#claim_team_code')).toBe('MUC')
     expect(await claimsOf('new.enter@example.com')).toEqual(['MUC'])
   })
 
-  it('saves with the Enter key on the page of a user, and removes a claim only when "Remove" was pressed and the form saved', async () => {
+  it('saves with the Enter key on the page of a user, and removes a claim only when its box was unticked and the form saved', async () => {
     await h.database.pool.query(`insert into users (email, first_name, last_name) values ('new.held@example.com', 'Neo', 'Held')`)
     const id = (await h.database.pool.query(`select id from users where email = 'new.held@example.com'`)).rows[0].id as string
     await h.database.pool.query(`insert into user_claims (user_id, claim_type_key, value) values ($1, 'team_code', 'MUC')`, [id])
@@ -112,15 +104,17 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
     expect(await page.textContent('.flash')).toContain('Neo Kept was saved.')
     expect(await claimsOf('new.held@example.com')).toEqual(['MUC'])
 
-    await page.click('button[name="removeClaim"][value="team_code"]')
-    await page.waitForSelector('select[name="claimToAdd"] option[value="team_code"]', { state: 'attached' })
-    expect(await page.$('#claim_team_code')).toBeNull()
-    expect(await focused()).toBe('claimToAdd')
+    // Unticked, the field keeps what it holds and can still be typed into; nothing has happened yet.
+    await page.uncheck('input[name="include_team_code"]')
+    expect(await page.inputValue('#claim_team_code')).toBe('MUC')
+    expect(await page.isEnabled('#claim_team_code')).toBe(true)
     expect(await claimsOf('new.held@example.com')).toEqual(['MUC'])
 
-    await page.click('form.parts .submit button[type="submit"]')
+    await page.click('form.parts .form-head button[type="submit"]')
     await page.waitForSelector('.flash')
     expect(await claimsOf('new.held@example.com')).toEqual([])
+    expect(await page.isChecked('input[name="include_team_code"]')).toBe(false)
+    expect(await page.inputValue('#claim_team_code')).toBe('')
   })
 
   it('sends back untouched what it showed: saving the profile alone leaves every claim as it is, also one changed elsewhere and one with a line break', async () => {
@@ -138,34 +132,114 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
     // A sync gives the person another team while the page is open.
     await h.database.pool.query(`update user_claims set value = 'BER' where user_id = $1 and claim_type_key = 'team_code'`, [id])
     await page.fill('#lastName', 'Fresh')
-    await page.click('form.parts .submit button[type="submit"]')
+    await page.click('form.parts .form-head button[type="submit"]')
     await page.waitForSelector('.flash')
 
     expect(await page.textContent('.flash')).toContain('Neo Fresh was saved.')
     expect(await claims()).toEqual(['branch_code="A\\nB"', 'partner_no="00801\\n00802"', 'partner_no="00803"', 'team_code="BER"'])
 
-    // The same across "Add claim" and "Remove", which send the form and get it back, and with one claim edited.
+    // The same with one claim edited, and across a form that was refused and came back.
     await h.database.pool.query(`update user_claims set value = 'HAM' where user_id = $1 and claim_type_key = 'team_code'`, [id])
-    await page.selectOption('select[name="claimToAdd"]', 'customer_no')
-    await page.click('button[name="addClaim"]')
-    await page.waitForSelector('#claim_customer_no')
-    await page.click('button[name="removeClaim"][value="customer_no"]')
-    await page.waitForSelector('select[name="claimToAdd"] option[value="customer_no"]', { state: 'attached' })
     await page.fill('#claim_branch_code', 'MUC')
-    await page.click('form.parts .submit button[type="submit"]')
-    await page.waitForSelector('.flash')
+    await page.fill('#claim_customer_no', '4711')
+    await page.click('form.parts .form-head button[type="submit"]')
+    await page.waitForSelector('.flash.error')
+    expect(await page.inputValue('#claim_branch_code')).toBe('MUC')
+    await page.fill('#claim_customer_no', '')
+    await page.click('form.parts .form-head button[type="submit"]')
+    await page.waitForSelector('.flash.ok')
 
     expect(await claims()).toEqual(['branch_code="MUC"', 'partner_no="00801\\n00802"', 'partner_no="00803"', 'team_code="HAM"'])
   })
 
-  it('does not show the button the Enter key presses, and the Tab key does not stop at it', async () => {
-    await page.goto(`${origin}/manage/users/new`)
-    const box = await page.locator('form.parts .default-submit').boundingBox()
-    expect(box!.width).toBeLessThanOrEqual(1)
-    expect(box!.height).toBeLessThanOrEqual(1)
+  describe('with many claim types', () => {
+    const MANY = Array.from({ length: 30 }, (_, index) => `zzq_${String(index + 1).padStart(2, '0')}`)
+    let id: string
 
-    await page.focus('#firstName')
-    await page.keyboard.press('Shift+Tab')
-    expect(await page.evaluate(() => document.activeElement?.classList.contains('default-submit'))).toBe(false)
+    beforeAll(async () => {
+      await h.database.pool.query(`insert into claim_types (key, description) select key, 'A claim type of the test' from unnest($1::text[]) as key on conflict do nothing`, [MANY])
+    })
+
+    afterAll(async () => {
+      await h?.database.pool.query(`delete from claim_types where key = any($1::text[])`, [MANY])
+    })
+
+    beforeEach(async () => {
+      await h.database.pool.query(`insert into users (email, first_name, last_name) values ('new.long@example.com', 'Neo', 'Long')`)
+      id = (await h.database.pool.query(`select id from users where email = 'new.long@example.com'`)).rows[0].id as string
+    })
+
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!
+    const HEAD = 'form.parts .form-head'
+    const SAVE = `${HEAD} button[type="submit"]`
+
+    it('keeps the heading of the form with its buttons in sight while the form is scrolled, and no longer below the form', async () => {
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.goto(`${origin}/manage/users/${id}`)
+      expect((await box(HEAD)).y).toBeGreaterThan(100)
+
+      await page.locator('#claim_zzq_30').scrollIntoViewIfNeeded()
+      await page.mouse.wheel(0, 200)
+      await page.waitForFunction(() => window.scrollY > 500)
+      const head = await box(HEAD)
+      expect(head.y).toBe(0)
+      expect((await box(SAVE)).y).toBeGreaterThanOrEqual(0)
+      expect(await page.textContent(`${HEAD} h2`)).toBe('Edit user')
+      // "Cancel" on the left, the button that saves on the right
+      expect((await box(`${HEAD} a.button`)).x).toBeLessThan((await box(SAVE)).x)
+
+      // The heading belongs to its form: it does not stay over what follows the form on the page.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      const end = await page.evaluate(() => document.querySelector('form.parts')!.getBoundingClientRect().bottom)
+      const after = await box(HEAD)
+      expect(after.y + after.height).toBeLessThanOrEqual(Math.max(end, 0) + 1)
+    })
+
+    it('does not cover a field the cursor goes to, nor the row a refused form opens at', async () => {
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.goto(`${origin}/manage/users/${id}`)
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await page.focus('#claim_zzq_01')
+      await page.waitForFunction(() => document.activeElement?.id === 'claim_zzq_01')
+      const head = await box(HEAD)
+      expect((await box('#claim_zzq_01')).y).toBeGreaterThanOrEqual(head.y + head.height)
+
+      // A value without its tick, far down the list: the form comes back with the cursor there, in sight.
+      await page.fill('#claim_zzq_28', 'forgotten')
+      await page.click(SAVE)
+      await page.waitForSelector('.flash.error')
+      expect(await focused()).toBe('claim_zzq_28')
+      const field = await box('#claim_zzq_28')
+      const above = await box(HEAD)
+      expect(field.y).toBeGreaterThanOrEqual(above.y + above.height)
+      expect(field.y + field.height).toBeLessThanOrEqual(720)
+      expect(await page.textContent('tr:has(#claim_zzq_28) .field-error')).toContain('Tick "Include"')
+      expect(await page.inputValue('#claim_zzq_28')).toBe('forgotten')
+    })
+
+    it('on a phone lets the heading scroll away, and puts each field below the name of its claim at the full width', async () => {
+      await page.setViewportSize({ width: 390, height: 760 })
+      await page.goto(`${origin}/manage/users/${id}`)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+      const name = await box('label[for="claim_zzq_01"]')
+      const tick = await box('input[name="include_zzq_01"]')
+      const field = await box('#claim_zzq_01')
+      expect(tick.x).toBeLessThan(name.x)
+      expect(Math.abs(tick.y + tick.height / 2 - (name.y + name.height / 2))).toBeLessThan(12)
+      expect(field.y).toBeGreaterThanOrEqual(name.y + name.height)
+      expect(field.width).toBeGreaterThan(300)
+
+      await page.locator('#claim_zzq_30').scrollIntoViewIfNeeded()
+      expect((await box(HEAD)).y).toBeLessThan(0)
+    })
+
+    it('shows a row whose box is not ticked stepped back, and as the others once it is ticked', async () => {
+      await page.goto(`${origin}/manage/users/${id}`)
+      const background = () => page.evaluate(() => getComputedStyle(document.querySelector('#claim_zzq_02')!).backgroundColor)
+      const unticked = await background()
+      await page.check('input[name="include_zzq_02"]')
+      expect(await background()).not.toBe(unticked)
+    })
   })
 })

@@ -4,7 +4,7 @@ import { escapeHtml } from '../ui/pages.js'
 import { lines } from './common.js'
 import { MANAGE_PATH } from './constants.js'
 import type { ManageContext, ManageSession } from './context.js'
-import { badge, checkbox, field, link, select, textarea } from './html.js'
+import { badge, checkbox, field, link, select } from './html.js'
 import { actionButtons, registerUserActions, userPanels } from './user-actions.js'
 import { backToList, cameFromView, type STATUSES, withList } from './user-list-view.js'
 import { registerUsersList } from './users-list.js'
@@ -59,8 +59,10 @@ interface ProfileForm {
 interface ClaimsForm {
   /** What is typed into the field of each claim type, one value per line. */
   fields: Map<string, string>
-  /** What the field of a claim the person has showed when the page was opened. A type that is here and has no field was removed from the form. */
+  /** What the field of a claim the person has showed when the page was opened. */
   shown: Map<string, string>
+  /** The claim types whose box "Include" is ticked: the claims the person is to have. */
+  included: Set<string>
 }
 
 /** What is wrong with a form, by profile field and by claim type, in the API's words. */
@@ -91,19 +93,31 @@ const profileFrom = (body: Record<string, unknown> | undefined): ProfileForm => 
   isAdmin: body?.isAdmin === 'on',
 })
 
-/** The claims as the form sent them: a field `claim_<type>` for each type in the form, and `was_<type>` with what the field showed at first. */
+/**
+ * The claims as the form sent them: for each claim type a field `claim_<type>`, the box `include_<type>` when it is
+ * ticked, and `was_<type>` with what the field showed at first, for a claim the person has.
+ */
 const claimsFrom = (body: Record<string, unknown> | undefined): ClaimsForm => {
-  const claims: ClaimsForm = { fields: new Map(), shown: new Map() }
+  const claims: ClaimsForm = { fields: new Map(), shown: new Map(), included: new Set() }
   for (const [name, value] of Object.entries(body ?? {})) {
-    const [, kind, key] = /^(claim|was)_(.+)$/.exec(name) ?? []
+    const [, kind, key] = /^(claim|was|include)_(.+)$/.exec(name) ?? []
     if (!key || !CLAIM_KEY.test(key) || typeof value !== 'string') continue
-    ;(kind === 'claim' ? claims.fields : claims.shown).set(key, value)
+    if (kind === 'include') claims.included.add(key)
+    else (kind === 'claim' ? claims.fields : claims.shown).set(key, value)
   }
+  // A box that is ticked has a field, also where none came along: an empty one, which the form then asks to fill.
+  for (const key of claims.included) if (!claims.fields.has(key)) claims.fields.set(key, '')
   return claims
 }
 
-/** The claim types that were taken out of the form: saving removes their values. */
-const removedFrom = (claims: ClaimsForm) => [...claims.shown.keys()].filter((key) => !claims.fields.has(key))
+/** The form as the page opens it: a ticked box and a filled field for each claim the person has, and what each field shows remembered. */
+const claimsOf = (held: Record<string, string[]>): ClaimsForm => {
+  const now = Object.entries(held).map(([key, values]) => [key, values.join('\n')] as const)
+  return { fields: new Map(now), shown: new Map(now), included: new Set(now.map(([key]) => key)) }
+}
+
+/** The claims the person has and whose box was unticked: saving removes them. */
+const removedFrom = (claims: ClaimsForm) => [...claims.shown.keys()].filter((key) => claims.fields.has(key) && !claims.included.has(key))
 
 /**
  * What a field holds as a browser sends it back: a field of one line cannot hold a line break and drops it. A value
@@ -112,35 +126,37 @@ const removedFrom = (claims: ClaimsForm) => [...claims.shown.keys()].filter((key
 const asShown = (value: string, multiValued: boolean) => (multiValued ? value : value.replace(/[\r\n]+/g, ''))
 
 /**
- * What saving sends to the API: the claims the administrator changed, and no other. A field that still holds what it
- * showed at first is not mentioned, nor is a field that was added and left empty; a type that was removed gets no values.
+ * What the box and the field of a row say against each other, by claim type. The pages have no script, so a field
+ * cannot be closed while its box is not ticked, and the form has to say what it makes of the two. It never guesses: a
+ * ticked box without a value saves nothing, and neither does a value beside a box that is not ticked. A value that
+ * was dropped without a word is what #128 was about.
  */
-const changedClaims = (claims: ClaimsForm) => {
-  const wanted: Record<string, string[]> = {}
-  for (const key of removedFrom(claims)) wanted[key] = []
+const claimProblems = (claims: ClaimsForm) => {
+  const problems = new Map<string, 'manage.claims.valueMissing' | 'manage.claims.notIncluded'>()
   for (const [key, value] of claims.fields) {
+    const empty = lines(value).length === 0
+    if (claims.included.has(key) && empty) problems.set(key, 'manage.claims.valueMissing')
+    // Not ticked, and the person has the claim: it is removed, whatever the field holds. The box decides.
+    else if (!claims.included.has(key) && !empty && !claims.shown.has(key)) problems.set(key, 'manage.claims.notIncluded')
+  }
+  return problems
+}
+
+/**
+ * What saving sends to the API: the claims the administrator changed, and no other. A ticked row whose field still
+ * holds what it showed at first is not mentioned; a claim the person has and whose box was unticked gets no values.
+ * Of a claim type that is gone nothing can be removed any more: the API would only refuse the whole form for it.
+ */
+const changedClaims = (claims: ClaimsForm, known?: Set<string>) => {
+  const wanted: Record<string, string[]> = {}
+  for (const key of removedFrom(claims)) if (!known || known.has(key)) wanted[key] = []
+  for (const [key, value] of claims.fields) {
+    if (!claims.included.has(key)) continue
     const values = [...new Set(lines(value))]
     const shown = claims.shown.get(key)
     if (shown === undefined ? values.length > 0 : lines(shown).join('\n') !== lines(value).join('\n')) wanted[key] = values
   }
   return wanted
-}
-
-/**
- * The buttons that change the form and save nothing: "Add claim" puts the field of the chosen type into the form,
- * "Remove" takes one out. Says where the cursor goes on the page that follows, or nothing when the form is to be saved.
- */
-const changeClaims = (body: Record<string, unknown> | undefined, claims: ClaimsForm): { focus: string } | undefined => {
-  const remove = text(body, 'removeClaim')
-  if (CLAIM_KEY.test(remove)) {
-    claims.fields.delete(remove)
-    return { focus: 'claimToAdd' }
-  }
-  if (body?.addClaim === undefined) return undefined
-  const add = text(body, 'claimToAdd')
-  if (!CLAIM_KEY.test(add)) return { focus: 'claimToAdd' }
-  if (!claims.fields.has(add)) claims.fields.set(add, '')
-  return { focus: `claim_${add}` }
 }
 
 /** What the API found wrong, sorted to the fields of the form. `loose` says that some of it belongs to no field of the form. */
@@ -204,82 +220,103 @@ ${select({ id: 'language', label: t('manage.field.language'), value: values.lang
 ${checkbox({ id: 'isAdmin', label: t('manage.field.isAdmin'), checked: values.isAdmin })}`
 
   /**
-   * The claims of the form: a field for each type that is in it, and "Add claim" with the types that are not. A type
-   * that was deleted while the form was open keeps its field, so that what the API says about it has a place. What
-   * each field showed at first goes along unseen, as the browser would send the field back.
+   * The claims of the form: a row for every claim type, by name, with a box that says whether the person has the claim
+   * and the field for its values. A type that was deleted while the form was open keeps its row as long as something
+   * is in it, so that what the API says about it has a place. What each field showed at first goes along unseen, as
+   * the browser would send the field back.
    */
-  const claimsSection = (t: ReturnType<typeof viewFor>['t'], claimTypes: ClaimType[], claims: ClaimsForm, errors: Map<string, string>, focus?: string) => {
-    const title = `<h2>${escapeHtml(t('manage.claims.title'))}</h2>`
-    if (claimTypes.length === 0 && claims.fields.size === 0) return `<section>\n${title}\n<p class="muted">${escapeHtml(t('manage.claims.none'))}</p>\n</section>`
-
+  const claimsSection = (t: ReturnType<typeof viewFor>['t'], heading: 'h2' | 'h3', claimTypes: ClaimType[], claims: ClaimsForm, errors: Map<string, string>) => {
+    const title = `<${heading}>${escapeHtml(t('manage.claims.title'))}</${heading}>`
     const known = new Set(claimTypes.map((type) => type.key))
-    const inForm: ClaimType[] = [
-      ...claimTypes.filter((type) => claims.fields.has(type.key)),
-      ...[...claims.fields.keys()].filter((key) => !known.has(key)).map((key) => ({ key, description: '', valuePattern: null, multiValued: false })),
-    ]
-    const toAdd = claimTypes.filter((type) => !claims.fields.has(type.key))
-    const multiValued = new Map(inForm.map((type) => [type.key, type.multiValued]))
-    // Of a type that is gone nothing can be removed any more: saving would only be refused for it.
-    const shown = [...claims.shown].filter(([key]) => claims.fields.has(key) || known.has(key))
-    const removed = shown.map(([key]) => key).filter((key) => !claims.fields.has(key))
+    const rows: ClaimType[] = [
+      ...claimTypes,
+      ...[...claims.fields]
+        .filter(([key, value]) => !known.has(key) && (claims.included.has(key) || lines(value).length > 0))
+        // Whether a type that is gone took several values is not known any more: its field keeps every line.
+        .map(([key]) => ({ key, description: '', valuePattern: null, multiValued: true })),
+    ].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    if (rows.length === 0) return `<section>\n${title}\n<p class="muted">${escapeHtml(t('manage.claims.none'))}</p>\n</section>`
 
-    const fields = inForm
+    // The page opens at the first row that has something wrong with it: in a long list it is not on the screen otherwise.
+    const focus = rows.find((type) => errors.has(type.key))?.key
+    const body = rows
       .map((type) => {
         const id = `claim_${type.key}`
         const value = asShown(claims.fields.get(type.key) ?? '', type.multiValued)
-        const options = {
-          id,
-          label: type.key,
-          value,
-          hint: [type.description, type.valuePattern ? t('manage.claims.format', { pattern: type.valuePattern }) : '', type.multiValued ? t('manage.claims.perLine') : ''].filter(Boolean).join(' · '),
-          error: errors.get(type.key),
-          autofocus: focus === id,
-          button: { name: 'removeClaim', value: type.key, label: t('manage.claims.remove'), description: t('manage.claims.removeNamed', { claim: type.key }) },
+        const shown = claims.shown.get(type.key)
+        const error = errors.get(type.key)
+        const state = `${error ? ' aria-invalid="true"' : ''}${focus === type.key ? ' autofocus' : ''}`
+        const hint = [type.valuePattern ? t('manage.claims.format', { pattern: type.valuePattern }) : '', type.multiValued && known.has(type.key) ? t('manage.claims.perLine') : ''].filter(Boolean).join(' · ')
+        return `<tr>
+<td><label class="include"><input type="checkbox" name="include_${escapeHtml(type.key)}" aria-label="${escapeHtml(t('manage.claims.includeNamed', { claim: type.key }))}"${claims.included.has(type.key) ? ' checked' : ''}></label></td>
+<th scope="row"><label for="${escapeHtml(id)}">${escapeHtml(type.key)}</label>${type.description ? `<small class="muted">${escapeHtml(type.description)}</small>` : ''}</th>
+<td>${
+          type.multiValued
+            ? `<textarea id="${escapeHtml(id)}" name="${escapeHtml(id)}" rows="${Math.max(2, value.split('\n').length + 1)}"${state}>${escapeHtml(value)}</textarea>`
+            : `<input id="${escapeHtml(id)}" name="${escapeHtml(id)}" type="text" value="${escapeHtml(value)}"${state}>`
         }
-        return type.multiValued ? textarea({ ...options, rows: Math.max(2, value.split('\n').length + 1) }) : field(options)
+${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ''}${error ? `<small class="field-error">${escapeHtml(error)}</small>` : ''}${shown === undefined ? '' : `<input type="hidden" name="was_${escapeHtml(type.key)}" value="${escapeHtml(asShown(shown, type.multiValued))}">`}</td>
+</tr>`
       })
       .join('\n')
 
-    const add = toAdd.length
-      ? `<div class="add"><select name="claimToAdd" aria-label="${escapeHtml(t('manage.claims.toAdd'))}"${focus === 'claimToAdd' ? ' autofocus' : ''}>
-<option value="">${escapeHtml(t('manage.claims.choose'))}</option>
-${toAdd.map((type) => `<option value="${escapeHtml(type.key)}">${escapeHtml(type.key)}</option>`).join('\n')}
-</select> <button type="submit" class="secondary" name="addClaim" value="1" formnovalidate>${escapeHtml(t('manage.claims.add'))}</button></div>`
-      : ''
-
     return `<section>
-<div class="heading">${title}${add}</div>
+${title}
 <p class="muted">${escapeHtml(t('manage.claims.help'))}</p>
-${inForm.length ? `<div class="fields">\n${fields}\n</div>` : removed.length ? '' : `<p class="muted">${escapeHtml(t('manage.claims.empty'))}</p>`}
-${removed.length ? `<p class="muted">${escapeHtml(t('manage.claims.removed', { claims: removed.join(', ') }))}</p>` : ''}
-${shown.map(([key, value]) => `<input type="hidden" name="was_${escapeHtml(key)}" value="${escapeHtml(asShown(value, multiValued.get(key) ?? true))}">`).join('\n')}
+<table class="claims">
+<thead><tr><th scope="col">${escapeHtml(t('manage.claims.include'))}</th><th scope="col">${escapeHtml(t('manage.claims.name'))}</th><th scope="col">${escapeHtml(t('manage.claims.value'))}</th></tr></thead>
+<tbody>
+${body}
+</tbody></table>
 </section>`
   }
 
   /**
-   * Profile and claims in one form with one button. "Add claim" and "Remove" send the same form and get it back
-   * changed, with everything that was typed: the pages have no script. The Enter key saves, so the first button of the
-   * form is the one that does.
+   * Profile and claims in one form. Its heading has the two buttons beside it, "Cancel" and the one that sends the
+   * form, and stays in sight while the form is scrolled: the list of claims is as long as there are claim types. The
+   * button is the only one of the form, so it is the one the Enter key presses.
    */
   const userForm = (
     t: ReturnType<typeof viewFor>['t'],
-    options: { action: string; /** Where "Cancel" leads: the list as it was left. */ back: string; submit: string; creating?: boolean; profile: ProfileForm; claims: ClaimsForm; claimTypes: ClaimType[]; errors?: FormErrors; focus?: string },
-  ) => `<div class="panel"><form class="parts" method="post" action="${escapeHtml(options.action)}">
-<button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">${escapeHtml(options.submit)}</button>
+    options: {
+      action: string
+      /** The heading of the form, and whether it is the heading of the page as well. */
+      title: string
+      level: 1 | 2
+      /** Where "Cancel" leads: the list as it was left. */
+      back: string
+      submit: string
+      creating?: boolean
+      profile: ProfileForm
+      claims: ClaimsForm
+      claimTypes: ClaimType[]
+      errors?: FormErrors
+    },
+  ) => {
+    const part = options.level === 1 ? 'h2' : 'h3'
+    return `<div class="panel"><form class="parts" method="post" action="${escapeHtml(options.action)}">
+<div class="form-head"><h${options.level}>${escapeHtml(options.title)}</h${options.level}><div class="buttons">${link(options.back, t('manage.cancel'), 'button secondary')} <button type="submit">${escapeHtml(options.submit)}</button></div></div>
 <section>
-<h2>${escapeHtml(t('manage.user.profile'))}</h2>
+<${part}>${escapeHtml(t('manage.user.profile'))}</${part}>
 <div class="fields">
 ${profileFields(t, options.profile, options.errors?.profile ?? {}, options.creating)}
 </div>
 </section>
-${claimsSection(t, options.claimTypes, options.claims, options.errors?.claims ?? new Map(), options.focus)}
-<div class="submit"><button type="submit">${escapeHtml(options.submit)}</button> ${link(options.back, t('manage.cancel'), 'button secondary')}</div>
+${claimsSection(t, part, options.claimTypes, options.claims, options.errors?.claims ?? new Map())}
 </form></div>`
+  }
 
   /** What a form that was refused says above itself, and the status it is answered with. */
   const refusal = (t: ReturnType<typeof viewFor>['t'], response: { statusCode: number }, body: unknown, errors: { loose: boolean }) => ({
     error: response.statusCode === 400 && !errors.loose ? t('manage.form.invalid') : t('manage.form.failed', { reason: problemText(body) }),
     status: response.statusCode === 400 ? 422 : response.statusCode,
+  })
+
+  /** What a form says that was not sent to the API, because a box and its field say different things. */
+  const unsent = (t: ReturnType<typeof viewFor>['t'], problems: ReturnType<typeof claimProblems>) => ({
+    errors: { profile: {}, claims: new Map([...problems].map(([key, problem]) => [key, t(problem)])) },
+    error: t('manage.form.invalid'),
+    status: 422,
   })
 
   /** Puts an error message above the content of a page that was rendered without one. */
@@ -294,7 +331,7 @@ ${claimsSection(t, options.claimTypes, options.claims, options.errors?.claims ??
     reply: FastifyReply,
     session: ManageSession,
     form: { profile: ProfileForm; claims: ClaimsForm },
-    extra: { errors?: FormErrors; focus?: string; error?: string; status?: number } = {},
+    extra: { errors?: FormErrors; error?: string; status?: number } = {},
   ) => {
     const { t } = viewFor(request, session)
     const types = await api(request, session, { method: 'GET', url: '/claim-types' })
@@ -304,9 +341,8 @@ ${claimsSection(t, options.claimTypes, options.claims, options.errors?.claims ??
     const claimTypes = types.json().items as ClaimType[]
 
     const back = backToList(request.query)
-    const content = `<h1>${escapeHtml(t('manage.create.title'))}</h1>
-<p>${link(back, `← ${t(cameFromView(request.query) ? 'manage.user.backToList' : 'manage.user.back')}`)}</p>
-${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.create.submit'), creating: true, ...form, claimTypes, errors: extra.errors, focus: extra.focus })}`
+    const content = `<p>${link(back, `← ${t(cameFromView(request.query) ? 'manage.user.backToList' : 'manage.user.back')}`)}</p>
+${userForm(t, { action: withList(BASE, request.query), title: t('manage.create.title'), level: 1, back, submit: t('manage.create.submit'), creating: true, ...form, claimTypes, errors: extra.errors })}`
     const html = page(request, reply, session, 'users', t('manage.create.title'), content)
     return reply.code(extra.status ?? 200).type('text/html').send(extra.error ? withFlash(html, extra.error) : html)
   }
@@ -314,7 +350,7 @@ ${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.c
   app.get(`${BASE}/new`, async (request, reply) => {
     const session = requireSession(request, reply)
     if (!session) return reply
-    return createPage(request, reply, session, { profile: emptyProfile(), claims: { fields: new Map(), shown: new Map() } })
+    return createPage(request, reply, session, { profile: emptyProfile(), claims: claimsOf({}) })
   })
 
   app.post<{ Body: Record<string, unknown> }>(BASE, async (request, reply) => {
@@ -323,9 +359,9 @@ ${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.c
     const { t } = viewFor(request, session)
     const profile = profileFrom(request.body)
     // Somebody who does not exist yet has no claims: there is nothing a field showed at first, and nothing to remove.
-    const claims: ClaimsForm = { fields: claimsFrom(request.body).fields, shown: new Map() }
-    const changed = changeClaims(request.body, claims)
-    if (changed) return createPage(request, reply, session, { profile, claims }, changed)
+    const claims: ClaimsForm = { ...claimsFrom(request.body), shown: new Map() }
+    const problems = claimProblems(claims)
+    if (problems.size > 0) return createPage(request, reply, session, { profile, claims }, unsent(t, problems))
 
     const wanted = changedClaims(claims)
     const response = await api(request, session, {
@@ -375,7 +411,7 @@ ${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.c
     reply: FastifyReply,
     session: ManageSession,
     user: ApiUser,
-    extra: { profile?: ProfileForm; claims?: ClaimsForm; errors?: FormErrors; focus?: string; error?: string; status?: number } = {},
+    extra: { profile?: ProfileForm; claims?: ClaimsForm; errors?: FormErrors; error?: string; status?: number } = {},
   ) => {
     const { t, language } = viewFor(request, session)
     const [claims, types] = await Promise.all([api(request, session, { method: 'GET', url: `/users/${user.id}/claims` }), api(request, session, { method: 'GET', url: '/claim-types' })])
@@ -403,8 +439,7 @@ ${user.phoneSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.phoneOwn'))}</dt><dd>
     // The form opens with the claims the person has, and remembers them. One that came back from the browser says
     // what is in it now and what it showed at first: that is not read again, or a claim that was changed elsewhere
     // in the meantime would look like one the administrator had edited.
-    const now = Object.entries(held).map(([key, values]) => [key, values.join('\n')] as const)
-    const claimsForm: ClaimsForm = extra.claims ?? { fields: new Map(now), shown: new Map(now) }
+    const claimsForm = extra.claims ?? claimsOf(held)
 
     // The way back leads to the list as it was left, at the row of this user: every page of the user carries the view along.
     const back = backToList(request.query, user.id)
@@ -415,7 +450,7 @@ ${user.phoneSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.phoneOwn'))}</dt><dd>
 <h2>${escapeHtml(t('manage.actions.title'))}</h2>
 ${actionButtons(user, t, request.query)}
 
-${userForm(t, { action: withList(`${BASE}/${user.id}`, request.query), back, submit: t('manage.user.save'), profile: extra.profile ?? profileOf(user), claims: claimsForm, claimTypes, errors: extra.errors, focus: extra.focus })}
+${userForm(t, { action: withList(`${BASE}/${user.id}`, request.query), title: t('manage.user.edit'), level: 2, back, submit: t('manage.user.save'), profile: extra.profile ?? profileOf(user), claims: claimsForm, claimTypes, errors: extra.errors })}
 
 ${await userPanels(ctx, request, session, user)}`
 
@@ -448,10 +483,14 @@ ${await userPanels(ctx, request, session, user)}`
     const { t } = viewFor(request, session)
     const profile = profileFrom(request.body)
     const claims = claimsFrom(request.body)
-    const changed = changeClaims(request.body, claims)
-    if (changed) return detail(request, reply, session, user, { profile, claims, ...changed })
+    const problems = claimProblems(claims)
+    if (problems.size > 0) return detail(request, reply, session, user, { profile, claims, ...unsent(t, problems) })
 
-    const wanted = changedClaims(claims)
+    // Which claim types there are, only where a claim is to be removed: one whose type is gone has gone with it.
+    const types = removedFrom(claims).length > 0 ? await api(request, session, { method: 'GET', url: '/claim-types' }) : undefined
+    if (types?.statusCode === 401) return sessionEnded(reply)
+    if (types && types.statusCode !== 200) return failed(request, reply, session, types)
+    const wanted = changedClaims(claims, types && new Set((types.json().items as ClaimType[]).map((type) => type.key)))
     // What the person has now, only to say afterwards whether anything was changed.
     const before = Object.keys(wanted).length > 0 ? await api(request, session, { method: 'GET', url: `/users/${user.id}/claims` }) : undefined
     if (before?.statusCode === 401) return sessionEnded(reply)

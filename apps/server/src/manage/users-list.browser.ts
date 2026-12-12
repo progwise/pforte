@@ -200,7 +200,7 @@ describe.skipIf(!hasDatabase)('the list of users in a real browser', () => {
     // The same after the user was changed and saved, and after an action on them.
     const name = await openFrom(300)
     await page.fill('#lastName', `${name.split(' ')[1]}a`)
-    await page.click('form.parts .submit button[type="submit"]')
+    await page.click('form.parts .form-head button[type="submit"]')
     await page.waitForSelector('.flash')
     expect(await page.textContent('.flash')).toContain(`${name}a was saved.`)
     await page.click('a:has-text("Sign out everywhere")')
