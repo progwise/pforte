@@ -158,6 +158,8 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
 
     beforeAll(async () => {
       await h.database.pool.query(`insert into claim_types (key, description) select key, 'A claim type of the test' from unnest($1::text[]) as key on conflict do nothing`, [MANY])
+      // A format may be two hundred characters without a place to break. Every row shows its format, ticked or not.
+      await h.database.pool.query(`update claim_types set value_pattern = '^' || repeat('a', 198) || '$' where key = 'zzq_01'`)
     })
 
     afterAll(async () => {
@@ -176,6 +178,7 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
     it('keeps the heading of the form with its buttons in sight while the form is scrolled, and no longer below the form', async () => {
       await page.setViewportSize({ width: 1280, height: 720 })
       await page.goto(`${origin}/manage/users/${id}`)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       expect((await box(HEAD)).y).toBeGreaterThan(100)
 
       await page.locator('#claim_zzq_30').scrollIntoViewIfNeeded()
@@ -220,7 +223,12 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
     it('on a phone lets the heading scroll away, and puts each field below the name of its claim at the full width', async () => {
       await page.setViewportSize({ width: 390, height: 760 })
       await page.goto(`${origin}/manage/users/${id}`)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      // nothing reaches out of the page to the side, neither the long format nor what is wrong with a value
+      const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+      expect(await page.textContent('tr:has(#claim_zzq_01) small.muted:not(th small)')).toContain('a'.repeat(198))
+      expect(await fits()).toBe(true)
+      const hint = await box('tr:has(#claim_zzq_01) td small.muted')
+      expect(hint.x + hint.width).toBeLessThanOrEqual(390)
 
       const name = await box('label[for="claim_zzq_01"]')
       const tick = await box('input[name="include_zzq_01"]')
@@ -232,6 +240,14 @@ describe.skipIf(!hasDatabase)('the form of a user in a real browser', () => {
 
       await page.locator('#claim_zzq_30').scrollIntoViewIfNeeded()
       expect((await box(HEAD)).y).toBeLessThan(0)
+
+      // and a value that does not fit the long format: the API names the format in what it says, which wraps as well
+      await page.check('input[name="include_zzq_01"]')
+      await page.fill('#claim_zzq_01', 'b')
+      await page.click(SAVE)
+      await page.waitForSelector('.flash.error')
+      expect(await page.textContent('tr:has(#claim_zzq_01) .field-error')).not.toBe('')
+      expect(await fits()).toBe(true)
     })
 
     it('shows a row whose box is not ticked stepped back, and as the others once it is ticked', async () => {

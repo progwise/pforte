@@ -369,7 +369,8 @@ table.claims tbody th { font-weight: 400; overflow-wrap: anywhere; }
 table.claims tbody th label { margin: 0; padding-top: 0.75rem; }
 table.claims label.include { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0; }
 table.claims td input:not([type="checkbox"]), table.claims td textarea { margin: 0; }
-.page table.claims small { display: block; margin: 0.25rem 0 0; }
+/* A format can be two hundred characters without a place to break: it wraps wherever it has to, as does what is wrong with a value. */
+.page table.claims small { display: block; margin: 0.25rem 0 0; overflow-wrap: anywhere; }
 /* A row whose box is not ticked steps back. Its field can still be typed into: nothing here runs a script that could close and open it. */
 table.claims tr:not(:has(input[type="checkbox"]:checked)) th label { font-weight: 400; color: var(--muted); }
 table.claims tr:not(:has(input[type="checkbox"]:checked)) :is(input[type="text"], textarea):not(:focus) { background: var(--background); border-color: var(--border); }
