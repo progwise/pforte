@@ -1,5 +1,5 @@
 import { hasDatabase } from '@progwise/pforte-db/testing'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AdminHarness, createAdminHarness, ISSUER } from '../test/admin-harness.js'
 import { basicAuth, Browser, signIn } from '../test/browser.js'
 
@@ -615,22 +615,75 @@ describe.skipIf(!hasDatabase)('admin API: users', () => {
           expect(none.json().items).toEqual([])
         })
 
+        /**
+         * Runs `work` and calls `before` ahead of every statement the app sends meanwhile, whether straight to the pool
+         * or on a connection of its own, as a transaction has one. A statement with a callback is pg's own use of a
+         * connection (the pool's `query`), and is left alone.
+         */
+        const watchingStatements = async <T>(before: (text: string) => Promise<void> | void, work: () => Promise<T>) => {
+          type Query = (...args: unknown[]) => unknown
+          const textOf = (args: unknown[]) => (typeof args[0] === 'string' ? args[0] : (args[0] as { text: string }).text)
+          const watched =
+            (query: Query, self: unknown): Query =>
+            (...args) =>
+              typeof args.at(-1) === 'function' ? query.apply(self, args) : Promise.resolve(before(textOf(args))).then(() => query.apply(self, args))
+          const pool = database.pool as unknown as { query: Query; connect: (...args: unknown[]) => unknown }
+          const original = { query: pool.query, connect: pool.connect }
+          const connections = new Map<{ query: Query }, Query>()
+          pool.query = watched(original.query, pool)
+          pool.connect = (...args) => {
+            if (args.length > 0) return original.connect.apply(pool, args)
+            return (original.connect.apply(pool) as Promise<{ query: Query }>).then((connection) => {
+              if (!connections.has(connection)) {
+                connections.set(connection, connection.query)
+                connection.query = watched(connections.get(connection)!, connection)
+              }
+              return connection
+            })
+          }
+          try {
+            return await work()
+          } finally {
+            Object.assign(pool, original)
+            for (const [connection, query] of connections) connection.query = query
+          }
+        }
+        const readsClaimsOfSeveral = (text: string) => text.includes('from "user_claims"') && text.includes('"user_id" in')
+
         it('reads the claims of a page once, not once per user', async () => {
           const statements: string[] = []
-          const query = database.pool.query.bind(database.pool)
-          const spy = vi.spyOn(database.pool, 'query').mockImplementation(((...args: Parameters<typeof query>) => {
-            const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text: string }).text
-            statements.push(text)
-            return query(...args)
-          }) as typeof database.pool.query)
-          try {
-            const response = await api('GET', '/users?limit=200&include=claims')
-            expect(response.json().items.length).toBeGreaterThan(3)
-          } finally {
-            spy.mockRestore()
-          }
+          const response = await watchingStatements((text) => void statements.push(text), () => api('GET', '/users?limit=200&include=claims'))
 
+          expect(response.json().items.length).toBeGreaterThan(3)
           expect(statements.filter((text) => text.includes('from "user_claims"'))).toHaveLength(1)
+          expect(statements.filter(readsClaimsOfSeveral)).toHaveLength(1)
+        })
+
+        it.each(['limit=5', 'page=1'])('answers a user and their claims as of one moment, also when both change between the two reads (%s)', async (paging) => {
+          const created = await api('POST', '/users', { body: { email: 'before.moment@example.com', firstName: 'Mo', lastName: 'Ment', claims: { partner_no: ['00777'] } } })
+          const { id } = created.json()
+          try {
+            // Somebody else changes the address and takes the claim away, in one step, after the users were read and
+            // before their claims are.
+            let changed = 0
+            const response = await watchingStatements(
+              async (text) => {
+                if (!readsClaimsOfSeveral(text) || changed++ > 0) return
+                const patched = await api('PATCH', `/users/${id}`, { body: { email: 'after.moment@example.com', claims: { partner_no: [] } } })
+                expect(patched.statusCode).toBe(200)
+              },
+              () => api('GET', `/users?search=moment@&claimSet=partner_no&include=claims&${paging}`),
+            )
+
+            expect(changed).toBe(1)
+            // Whole as it was before the change: never the old address with the claims already gone.
+            expect(response.json().items.map((user: { email: string; claims: unknown }) => [user.email, user.claims])).toEqual([['before.moment@example.com', { partner_no: ['00777'] }]])
+            // The change itself was made, and the next reading has it.
+            expect((await api('GET', `/users/${id}`)).json().email).toBe('after.moment@example.com')
+            expect((await api('GET', '/users?search=moment@&claimSet=partner_no&include=claims')).json().items).toEqual([])
+          } finally {
+            await api('DELETE', `/users/${id}`)
+          }
         })
 
         it('leaves the claims out without the parameter', async () => {

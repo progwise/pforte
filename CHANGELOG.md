@@ -19,9 +19,10 @@ applications receive is unchanged.
   user without any. Until now a caller that had to know who carries which value asked once per user. A sync that
   decides by a claim, such as the number of a partner whose record is suspended, did that at every run for every user
   it had not just written. The parameter works with `cursor` and with `page`, and with every filter. pforte reads the
-  claims of a page in one statement, whatever the size of the page. The `directory` scope is enough, as for the claims
-  of one user. Without the parameter the answer has no `claims` and costs what it did. See
-  [syncing users](docs/syncing-users.md#people-who-are-no-longer-in-the-source).
+  claims of a page in one statement, whatever the size of the page, and reads the users of an answer and their claims
+  as of one moment: a change that somebody makes meanwhile is in the answer whole or not at all. The `directory` scope
+  is enough, as for the claims of one user. Without the parameter the answer has no `claims` and costs what it did.
+  See [syncing users](docs/syncing-users.md#people-who-are-no-longer-in-the-source).
 
 ## 0.5.0 (2026-12-12)
 
