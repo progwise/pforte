@@ -1,5 +1,5 @@
 import { hasDatabase } from '@progwise/pforte-db/testing'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type AdminHarness, createAdminHarness, ISSUER } from '../test/admin-harness.js'
 import { basicAuth, Browser, signIn } from '../test/browser.js'
 
@@ -577,6 +577,78 @@ describe.skipIf(!hasDatabase)('admin API: users', () => {
         expect(names(await api('GET', `/users?search=.paged@&claimSet=partner_no&limit=1&cursor=${withCursor.json().nextCursor}`))).toEqual(['Quendolin'])
       })
 
+      describe('with include=claims', () => {
+        type Item = { id: string; firstName: string; claims?: Record<string, string[]> }
+        const claimsByName = (response: { json: () => { items: Item[] } }) => Object.fromEntries(response.json().items.map((user) => [user.firstName, user.claims]))
+
+        it('gives every user their claims, and {} to somebody without any, in pages and with a cursor', async () => {
+          const paged = await api('GET', '/users?search=.paged@&page=1&include=claims')
+          expect(paged.statusCode).toBe(200)
+          expect(claimsByName(paged)).toEqual({ Quendolin: { partner_no: ['00702'] }, Quentin: { partner_no: ['00701'] }, quirin: {} })
+          expect(paged.json().total).toBe(3)
+
+          const first = await api('GET', '/users?search=.paged@&limit=2&include=claims')
+          expect(claimsByName(first)).toEqual({ Quentin: { partner_no: ['00701'] }, quirin: {} })
+          const rest = await api('GET', `/users?search=.paged@&limit=2&include=claims&cursor=${first.json().nextCursor}`)
+          expect(claimsByName(rest)).toEqual({ Quendolin: { partner_no: ['00702'] } })
+        })
+
+        it('answers what GET /users/{id}/claims answers: every claim type, the values of each in the same order', async () => {
+          const quentin = (await api('GET', '/users?search=c.paged@')).json().items[0]
+          await api('PUT', `/users/${quentin.id}/claims`, { body: { claims: { partner_no: ['00709', '00701', '00705'], customer_no: ['20001'] } } })
+          try {
+            const alone = (await api('GET', `/users/${quentin.id}/claims`)).json().claims
+            const listed = (await api('GET', '/users?search=c.paged@&include=claims')).json().items[0].claims
+
+            expect(listed).toEqual({ customer_no: ['20001'], partner_no: ['00701', '00705', '00709'] })
+            expect(JSON.stringify(listed)).toBe(JSON.stringify(alone))
+          } finally {
+            await api('PUT', `/users/${quentin.id}/claims`, { body: { claims: { partner_no: ['00701'], customer_no: [] } } })
+          }
+        })
+
+        it('gives the claims of the users of the page, also when a filter chose them by another claim', async () => {
+          const response = await api('GET', '/users?search=.paged@&claimNotSet=partner_no&include=claims')
+          expect(claimsByName(response)).toEqual({ quirin: {} })
+
+          const none = await api('GET', '/users?search=nobody-at-all&include=claims')
+          expect(none.json().items).toEqual([])
+        })
+
+        it('reads the claims of a page once, not once per user', async () => {
+          const statements: string[] = []
+          const query = database.pool.query.bind(database.pool)
+          const spy = vi.spyOn(database.pool, 'query').mockImplementation(((...args: Parameters<typeof query>) => {
+            const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text: string }).text
+            statements.push(text)
+            return query(...args)
+          }) as typeof database.pool.query)
+          try {
+            const response = await api('GET', '/users?limit=200&include=claims')
+            expect(response.json().items.length).toBeGreaterThan(3)
+          } finally {
+            spy.mockRestore()
+          }
+
+          expect(statements.filter((text) => text.includes('from "user_claims"'))).toHaveLength(1)
+        })
+
+        it('leaves the claims out without the parameter', async () => {
+          for (const query of ['search=.paged@', 'search=.paged@&page=1']) {
+            const items = (await api('GET', `/users?${query}`)).json().items
+            expect(items).toHaveLength(3)
+            for (const item of items) expect(item).not.toHaveProperty('claims')
+          }
+        })
+
+        it('is open to the directory scope, as the claims of one user are', async () => {
+          const response = await api('GET', '/users?search=a.paged@&include=claims', { token: directoryToken })
+
+          expect(response.statusCode).toBe(200)
+          expect(response.json().items[0].claims).toEqual({})
+        })
+      })
+
       it('is open to the directory scope, like the rest of the list', async () => {
         const response = await api('GET', '/users?search=.paged@&page=1&sort=email', { token: directoryToken })
 
@@ -603,6 +675,8 @@ describe.skipIf(!hasDatabase)('admin API: users', () => {
       'cursor=019aaaaa-0000-7000-8000-000000000000&page=1',
       'cursor=019aaaaa-0000-7000-8000-000000000000&sort=name',
       'cursor=019aaaaa-0000-7000-8000-000000000000&order=desc',
+      'include=sessions',
+      'include=',
     ])('rejects %s', async (query) => {
       expect((await api('GET', `/users?${query}`)).statusCode).toBe(400)
     })
