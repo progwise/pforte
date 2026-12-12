@@ -71,7 +71,7 @@ What to know:
 - **`phone`** is optional, in the form `+4915112345678`; `null` removes it. It is **ignored for a person who changed their number
   themselves** on the account pages: the number is theirs from then on, and your source may still hold the one they had. The user in
   the answer has `phoneSetByUserAt` (a time, or `null`) and the number pforte has, so a job can carry it back to its source
-  ([whose number it is](sms.md#whose-number-it-is)). `language` is a code of two or three letters such as `de`; it chooses the language of the pages and mails for the person (`de`, `en`, `fr` and `hu` are built in).
+  ([whose number it is](sms.md#whose-number-it-is)). `language` is a code of two or three letters such as `de`; it chooses the language of the pages and mails for the person (`de`, `en`, `fr` and `hu` are built in). It is **ignored for a person who chose their language themselves** on [the account pages](account.md), in the same way: the user in the answer has `languageSetByUserAt` and the language pforte has.
 - **Dry run.** Add `?dryRun=true`: the same checks and the same difference run, then everything is taken back. You get what *would*
   happen, and nothing is written or recorded:
 

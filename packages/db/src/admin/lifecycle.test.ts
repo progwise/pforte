@@ -6,6 +6,7 @@ import { createTestDatabase, hasDatabase } from '../test/test-database.js'
 import { currentCode, issueCode } from '../codes.js'
 import {
   activateUser,
+  changeLanguage,
   changePhone,
   confirmPhone,
   deactivateUser,
@@ -463,6 +464,41 @@ describe.skipIf(!hasDatabase)('user lifecycle', () => {
       await database.pool.query(`update users set phone = $2, status = 'deactivated' where id = $1`, [id, A])
       await expect(confirm(id, code)).rejects.toThrow(/user who is deactivated/)
       expect((await database.pool.query(`select attempts from otp_codes where user_id = $1`, [id])).rows[0].attempts).toBe(0)
+    })
+  })
+
+  describe('a person chooses their language', () => {
+    const self = (userId: string) => ({ actor: { type: 'user' as const, id: userId }, ip: '203.0.113.7', userAgent: 'vitest', self: true })
+
+    it('stores the language as the person\'s own and records what changed, as their own doing', async () => {
+      const user = await userIn('active')
+      const before = Date.now()
+
+      const result = await changeLanguage(database.db, self(user.id), { userId: user.id, language: 'de' })
+
+      expect(result).toMatchObject({ changed: true, user: { language: 'de' } })
+      expect(result!.user.languageSetByUserAt!.getTime()).toBeGreaterThanOrEqual(before - 1000)
+      const recorded = await event('user.language.change', user.id)
+      expect(recorded).toMatchObject({ actor_type: 'user', actor_id: user.id })
+      expect(recorded.details).toMatchObject({ self: true, changes: { language: { from: 'en', to: 'de' } } })
+    })
+
+    it('makes the language they have their own when they choose it, and does nothing when it is theirs already', async () => {
+      const user = await userIn('active')
+
+      const first = await changeLanguage(database.db, self(user.id), { userId: user.id, language: 'en' })
+      expect(first).toMatchObject({ changed: true, user: { language: 'en' } })
+      expect(first!.user.languageSetByUserAt).toBeInstanceOf(Date)
+
+      const again = await changeLanguage(database.db, self(user.id), { userId: user.id, language: 'en' })
+      expect(again).toMatchObject({ changed: false })
+      expect(again!.user.languageSetByUserAt).toEqual(first!.user.languageSetByUserAt)
+      expect((await database.pool.query(`select count(*) from audit_events where action = 'user.language.change' and target_id = $1`, [user.id])).rows[0].count).toBe('1')
+    })
+
+    it('knows nobody under an unknown id', async () => {
+      const nobody = '0190f6a8-0000-7000-8000-000000000000'
+      expect(await changeLanguage(database.db, self(nobody), { userId: nobody, language: 'de' })).toBeUndefined()
     })
   })
 

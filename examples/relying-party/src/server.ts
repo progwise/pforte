@@ -197,7 +197,7 @@ const thingsToTry = (said: Said, signedIn: boolean) => {
         ]),
     [
       link(atPforte('/account', look), 'Your account'),
-      'The account pages of pforte. On a narrow screen their bar is one line, the logo and a menu, and signing out is the last entry of the menu. They come in the language stored for the person, which their Overview page shows, not in the one chosen above.',
+      'The account pages of pforte. On a narrow screen their bar is one line, the logo and a menu, and signing out is the last entry of the menu. They come in the language stored for the person, which the person can change on their Overview page, not in the one chosen above.',
     ],
     [
       link(atPforte('/manage', look), 'Administration'),

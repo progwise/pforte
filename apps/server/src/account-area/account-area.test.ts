@@ -90,7 +90,7 @@ describe.skipIf(!hasDatabase)('the account pages', () => {
       expect(response.body).toContain('<h1>Your account</h1>')
       expect(response.body).toContain('Signed in as Ben Keller')
       expect(response.body).toContain(`<dd>${B.email}</dd>`)
-      expect(response.body).toContain('<dd>English</dd>')
+      expect(response.body).toContain('<dd>English<br><a href="/account/language">Change language</a></dd>')
       expect(response.body).toContain('action="/account/logout"')
       // Read-only: the only form on the page is the one that signs out, once in the wide bar and once in the menu.
       expect(response.body.match(/<form[^>]*>/g)).toEqual(Array(2).fill('<form method="post" action="/account/logout">'))

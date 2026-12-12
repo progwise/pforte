@@ -67,6 +67,10 @@ number a person had). It is written when the code sent to the new number was rig
 same step, and no `user.phone.confirm` follows. The code is a `login.code_sent` with `purpose: phone_change`, a wrong
 one a `login.code_failed` with that purpose.
 
+And they can choose their language on the account pages: `user.language.change`, with `self: true` and
+`changes.language` (`from` and `to`). It is also written when they choose the language they already had for the first
+time, which makes it theirs: a sync leaves it alone from then on.
+
 And they can give themselves a [picture](account.md#a-picture): `user.picture.set`, with `self: true`, `bytes` (the
 size of the picture pforte made) and `replaced` (whether they had one before). `user.picture.remove` is written when a
 picture is removed: with `self: true` by the person, without it by an administrator or a client of the admin API.

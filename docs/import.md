@@ -26,7 +26,7 @@ saved by a German Excel works. Save it as "CSV UTF-8"; for an older file use `--
 | `email` | yes | Identifies the user. Must be unique in the file. |
 | `first_name`, `last_name` | yes | |
 | `phone` | no | Spaces, dashes and brackets are removed; `0049…` becomes `+49…`. A blank cell clears the phone, a missing column leaves it alone. The phone of a person who [changed their number themselves](sms.md#whose-number-it-is) is left alone whatever the cell says. |
-| `language` | no | Two or three letters, e.g. `de`. |
+| `language` | no | Two or three letters, e.g. `de`. The language of a person who [chose it themselves](account.md) on the account pages is left alone whatever the cell says. |
 | any claim type | no | The key of a claim type, e.g. `partner_no`. Several values in one cell are separated by `;` (`--value-separator`). A blank cell removes that claim type from the user. |
 
 A column that is neither of these stops the import and suggests the closest name ("did you mean

@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabase)('the account pages: changing the phone number', ()
       const page = await (await signedIn(A.email)).request('GET', '/account')
 
       expect(page.body).toContain(`•78${LINK}</dd>`)
-      expect(page.body).toContain('only the mobile number and the picture can be changed here.')
+      expect(page.body).toContain('the mobile number, the language and the picture can be changed here.')
       expect(page.body).not.toContain(OLD)
     })
 
@@ -115,7 +115,7 @@ describe.skipIf(!hasDatabase)('the account pages: changing the phone number', ()
       const page = await browser.request('GET', '/account')
 
       expect(page.body).not.toContain('/account/phone')
-      expect(page.body).toContain('only the picture can be changed here.')
+      expect(page.body).toContain('only the language and the picture can be changed here.')
       expect((await browser.request('GET', CHANGE)).headers.location).toBe('/account')
       expect((await post(browser, `${CHANGE}/send`, { phone: NEW })).headers.location).toBe('/account')
       expect((await post(browser, `${CHANGE}/confirm`, { code: '123456' })).headers.location).toBe('/account')

@@ -177,7 +177,9 @@ Two things work differently on purpose:
   Otherwise the language of the answer would tell a stranger that an address has an account. The link in the
   reset e-mail carries the user's language (`&lang=de`), so the person finds the page in their language anyway.
 
-The user's language is set through the admin API (`language` of a user) or the CSV import (column `language`).
+The user's language is set through the admin API (`language` of a user) or the CSV import (column `language`), and by the
+person themselves on [the account pages](account.md). A language the person chose is theirs: a sync or an import that names
+another leaves it alone from then on, and the user of the admin API says so with `languageSetByUserAt`.
 
 ## Changing texts and adding languages
 

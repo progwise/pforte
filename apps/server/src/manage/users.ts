@@ -23,6 +23,7 @@ interface ApiUser {
   /** The address of the picture the person gave themselves. */
   picture: string | null
   language: string
+  languageSetByUserAt: string | null
   status: (typeof STATUSES)[number]
   /** Since when the person is locked, and who did it: an application or a person. Both empty for somebody who is not locked. */
   lockedAt: string | null
@@ -388,6 +389,7 @@ ${user.lockedAt ? `<dt>${escapeHtml(t('manage.fact.locked'))}</dt><dd>${escapeHt
 <dt>${escapeHtml(t('manage.fact.email'))}</dt><dd>${escapeHtml(t(user.status === 'created' ? 'manage.no' : 'manage.yes'))}</dd>
 <dt>${escapeHtml(t('manage.fact.phone'))}</dt><dd>${user.phone ? escapeHtml(t(user.phoneVerifiedAt ? 'manage.yes' : 'manage.no')) : escapeHtml(t('manage.none'))}</dd>
 ${user.phoneSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.phoneOwn'))}</dt><dd>${escapeHtml(formatTime(user.phoneSetByUserAt, language))}<br><span class="muted">${escapeHtml(t('manage.fact.phoneOwnNote'))}</span></dd>
+` : ''}${user.languageSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.languageOwn'))}</dt><dd>${escapeHtml(formatTime(user.languageSetByUserAt, language))}<br><span class="muted">${escapeHtml(t('manage.fact.languageOwnNote'))}</span></dd>
 ` : ''}${user.picture ? `<dt>${escapeHtml(t('manage.fact.picture'))}</dt><dd><img class="avatar" src="${escapeHtml(user.picture)}" alt="${escapeHtml(t('manage.picture.alt', { name: fullName(user) || user.email }))}" width="96" height="96"><span class="muted">${escapeHtml(t('manage.picture.note'))}</span>
 <form class="below" method="post" action="${escapeHtml(withList(`${BASE}/${user.id}/picture/remove`, request.query))}"><button type="submit" class="secondary">${escapeHtml(t('manage.picture.remove'))}</button></form></dd>
 ` : ''}</dl>`

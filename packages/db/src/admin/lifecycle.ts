@@ -367,6 +367,27 @@ export const changePhone = (
     return { ok: true, user: changed! }
   })
 
+/**
+ * A person makes `language` their own, on the account pages: the pages and the mails come in it from now on.
+ * Returns undefined when there is no such user.
+ *
+ * From then on the language is the person's (`languageSetByUserAt`): the upsert by e-mail address, which a sync and
+ * an import use, leaves it alone. An administrator can still correct it. Choosing the language that is stored
+ * makes it the person's as well: they said which one they want, and a source that names another later is not
+ * followed. Only a choice that says nothing new, the same language once more, is not written or recorded.
+ *
+ * The row is held as the upsert holds it, which decides by what the row says whose the language is.
+ */
+export const changeLanguage = (db: Database, context: RequestContext, { userId, language }: { userId: string; language: string }) =>
+  db.transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('no key update')
+    if (!user) return undefined
+    if (user.language === language && user.languageSetByUserAt) return { user, changed: false as const }
+    const [changed] = await tx.update(users).set({ language, languageSetByUserAt: new Date() }).where(eq(users.id, userId)).returning()
+    await recordAuditEvent(tx, audit(context, 'user.language.change', changed!, { changes: { language: { from: user.language, to: language } } }))
+    return { user: changed!, changed: true as const }
+  })
+
 export const endSessions = async (tx: DatabaseOrTransaction, context: RequestContext, user: UserRow) => {
   assertAllowed(user, 'end-sessions')
   const { logouts, ...ended } = await endUserSessions(tx, user.id)
