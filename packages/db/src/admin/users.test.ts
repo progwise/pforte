@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { currentCode, issueCode } from '../codes.js'
 import type { Database } from '../index.js'
 import { createTestDatabase, hasDatabase } from '../test/test-database.js'
-import { createUser, deleteUser, findUserByEmail, listUsers, profileChanges, updateUser } from './users.js'
+import { createUser, deleteUser, findUserByEmail, listUsers, listUsersPage, profileChanges, updateUser } from './users.js'
 
 const context = { actor: { type: 'client' as const, id: 'tester' }, ip: '203.0.113.7', userAgent: 'vitest' }
 
@@ -196,5 +196,80 @@ describe.skipIf(!hasDatabase)('admin user queries', () => {
     expect((await listUsers(database.db, { search: '%', limit: 50 })).items).toHaveLength(0)
     expect((await listUsers(database.db, { search: 'page3@', limit: 50 })).items).toHaveLength(1)
     expect((await listUsers(database.db, { search: 'PAGE', limit: 50 })).items.length).toBeGreaterThanOrEqual(7)
+  })
+
+  describe('a numbered page', () => {
+    // Six people whose order differs by what is sorted: by name, by address, by status, by the last sign-in.
+    const people = [
+      { first: 'anton', last: 'Zeller', email: 'f.sort@example.com', status: 'locked', login: '2030-03-01T08:00:00Z', team: 'MUC' },
+      { first: 'Berta', last: 'Young', email: 'e.sort@example.com', status: 'active', login: null, team: 'BER' },
+      { first: 'berta', last: 'Adler', email: 'd.sort@example.com', status: 'created', login: '2030-01-01T08:00:00Z', team: null },
+      { first: 'Clara', last: 'Xander', email: 'c.sort@example.com', status: 'deactivated', login: '2030-02-01T08:00:00Z', team: 'MUC' },
+      { first: 'Dora', last: 'Wolf', email: 'b.sort@example.com', status: 'active', login: null, team: null },
+      { first: 'emil', last: 'Vogel', email: 'a.sort@example.com', status: 'active', login: '2030-04-01T08:00:00Z', team: 'BER' },
+    ]
+    const sorted = async (options: Partial<Parameters<typeof listUsersPage>[1]> = {}) => {
+      const { items, total } = await listUsersPage(database.db, { search: '.sort@', page: 1, limit: 50, ...options })
+      return { names: items.map((user) => `${user.firstName} ${user.lastName}`), total }
+    }
+
+    beforeAll(async () => {
+      await database.pool.query(`insert into claim_types (key, description) values ('team', 'The team'), ('badge', 'A badge') on conflict do nothing`)
+      for (const person of people) {
+        const { rows } = await database.pool.query(`insert into users (email, first_name, last_name, status, last_login_at) values ($1, $2, $3, $4, $5) returning id`, [
+          person.email,
+          person.first,
+          person.last,
+          person.status,
+          person.login,
+        ])
+        if (person.team) await database.pool.query(`insert into user_claims (user_id, claim_type_key, value) values ($1, 'team', $2)`, [rows[0].id, person.team])
+      }
+    })
+
+    it('sorts by name unless told otherwise, without regard to upper and lower case, and counts everybody who matches', async () => {
+      expect(await sorted()).toEqual({ names: ['anton Zeller', 'berta Adler', 'Berta Young', 'Clara Xander', 'Dora Wolf', 'emil Vogel'], total: 6 })
+      expect((await sorted({ sort: 'name', descending: true })).names).toEqual(['emil Vogel', 'Dora Wolf', 'Clara Xander', 'Berta Young', 'berta Adler', 'anton Zeller'])
+    })
+
+    it('sorts by e-mail address', async () => {
+      expect((await sorted({ sort: 'email' })).names).toEqual(['emil Vogel', 'Dora Wolf', 'Clara Xander', 'berta Adler', 'Berta Young', 'anton Zeller'])
+      expect((await sorted({ sort: 'email', descending: true })).names).toEqual(['anton Zeller', 'Berta Young', 'berta Adler', 'Clara Xander', 'Dora Wolf', 'emil Vogel'])
+    })
+
+    it('sorts by status in the order of a user\'s life, and leaves those of one status in the order they were created', async () => {
+      expect((await sorted({ sort: 'status' })).names).toEqual(['berta Adler', 'Berta Young', 'Dora Wolf', 'emil Vogel', 'anton Zeller', 'Clara Xander'])
+      expect((await sorted({ sort: 'status', descending: true })).names).toEqual(['Clara Xander', 'anton Zeller', 'Berta Young', 'Dora Wolf', 'emil Vogel', 'berta Adler'])
+    })
+
+    it('sorts by the last sign-in, with those who never signed in before everybody who did', async () => {
+      expect((await sorted({ sort: 'lastLoginAt' })).names).toEqual(['Berta Young', 'Dora Wolf', 'berta Adler', 'Clara Xander', 'anton Zeller', 'emil Vogel'])
+      expect((await sorted({ sort: 'lastLoginAt', descending: true })).names).toEqual(['emil Vogel', 'anton Zeller', 'Clara Xander', 'berta Adler', 'Berta Young', 'Dora Wolf'])
+    })
+
+    it('sorts everybody before it cuts out a page: the pages follow each other without a gap, and none repeats anyone', async () => {
+      const pages = []
+      for (const page of [1, 2, 3, 4]) pages.push(await sorted({ sort: 'email', page, limit: 2 }))
+
+      expect(pages.map((page) => page.names)).toEqual([['emil Vogel', 'Dora Wolf'], ['Clara Xander', 'berta Adler'], ['Berta Young', 'anton Zeller'], []])
+      expect(pages.map((page) => page.total)).toEqual([6, 6, 6, 6])
+    })
+
+    it('filters by a claim that is set, that is not set, and by its value, before it counts and cuts', async () => {
+      expect(await sorted({ claimSet: 'team' })).toEqual({ names: ['anton Zeller', 'Berta Young', 'Clara Xander', 'emil Vogel'], total: 4 })
+      expect(await sorted({ claimNotSet: 'team' })).toEqual({ names: ['berta Adler', 'Dora Wolf'], total: 2 })
+      expect(await sorted({ claim: { type: 'team', value: 'MUC' } })).toEqual({ names: ['anton Zeller', 'Clara Xander'], total: 2 })
+      expect(await sorted({ claimSet: 'team', status: 'active', sort: 'email', limit: 1, page: 2 })).toEqual({ names: ['Berta Young'], total: 2 })
+      // A claim type nobody has: nobody has it set, everybody has it not set.
+      expect((await sorted({ claimSet: 'badge' })).total).toBe(0)
+      expect((await sorted({ claimNotSet: 'badge' })).total).toBe(6)
+    })
+
+    it('filters by a claim in the list that is read with a cursor as well', async () => {
+      const emails = async (options: Partial<Parameters<typeof listUsers>[1]>) => (await listUsers(database.db, { search: '.sort@', limit: 50, ...options })).items.map((user) => user.email)
+
+      expect(await emails({ claimSet: 'team' })).toEqual(['f.sort@example.com', 'e.sort@example.com', 'c.sort@example.com', 'a.sort@example.com'])
+      expect(await emails({ claimNotSet: 'team' })).toEqual(['d.sort@example.com', 'b.sort@example.com'])
+    })
   })
 })
