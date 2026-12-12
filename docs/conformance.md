@@ -196,9 +196,10 @@ Keep the link to each test's log. Record the outcome of each run below.
 
 The run below is the last one, on the code of 0.4.0. 0.5.0 was released without a run of its own. What it changed is in
 the administration, the admin API, the account pages (a person chooses their language) and the request log, with two
-migrations that add columns to a user. It changed none of the provider's endpoints and nothing in the sign-in with a
-password and a code, and no dependency. One thing touches the sign-in page: the script for passkeys is served by code that
-the list of users shares now; the script itself and the policy of the page are the same.
+migrations that add columns to a user. It changed none of the provider's endpoints, none of the steps of the sign-in with
+a password and a code, and no dependency. Two things reach the sign-in page. The stylesheet that all pages share changed
+with the forms and the list of the administration, so the hash in the page's `style-src` is another one. And the script
+for passkeys is served by code that the list of users shares now; the script and its `script-src` directive are unchanged.
 
 The suite signs in with a password and a code and uses the endpoints of the provider. It does not use passkeys, the account
 pages, the administration, an activation or a password reset, so a run says nothing about those; they have tests of their own.
