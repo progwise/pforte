@@ -61,12 +61,13 @@ describe.skipIf(!hasDatabase)('the administration: claim types', () => {
       expect(await row('zz_team')).toMatchObject({ description: 'The team', value_pattern: '^[A-Z]{3}$', multi_valued: false })
     })
 
-    it('is available to users at once: their page and the form for a new user offer to add it', async () => {
+    it('is available to users at once: their page and the form for a new user have a row for it', async () => {
       await create()
       const ben = (await h.database.pool.query(`select id from users where email = 'ben.keller@example.com'`)).rows[0].id
 
-      expect((await get(`/manage/users/${ben}`)).body).toContain('<option value="zz_team">zz_team</option>')
-      expect((await get('/manage/users/new')).body).toContain('<option value="zz_team">zz_team</option>')
+      const row = '<input type="checkbox" name="include_zz_team" aria-label="Include zz_team">'
+      expect((await get(`/manage/users/${ben}`)).body).toContain(row)
+      expect((await get('/manage/users/new')).body).toContain(row)
     })
 
     it('comes back with what was typed when the entry is wrong', async () => {

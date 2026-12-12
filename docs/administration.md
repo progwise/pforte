@@ -88,14 +88,21 @@ administration ends with the button *Continue to Administration*. A second one, 
   confirmed. For somebody who is locked it says since when and who locked them: an administrator by name, or the application
   that did it through the admin API, such as a sync. A lock a sync set is the sync's to lift when the person is back in its
   source; one an administrator set stays until an administrator lifts it ([syncing users](syncing-users.md#people-who-are-no-longer-in-the-source)). If the person chose their phone number themselves on the account pages, it says since when: a sync or an import
-  leaves that number alone, and you can still change it in the profile ([whose number it is](sms.md#whose-number-it-is)). The same is said of a language the person chose themselves ([the account pages](account.md)). If the person gave themselves a [picture](account.md#a-picture), it is shown with the button *Remove picture*, for the picture that should not be there; nobody but the person can set one, and they can upload another afterwards. Below that is one form with the **profile** (names, e-mail, mobile phone, language, and whether they are an administrator)
-  and the person's **claims**: a field for each claim they have, with its format and description, and one value per line
-  where a claim can have several. *Add claim* lists the claim types the person does not have yet and puts the field of the
-  one you choose into the form; *Remove* takes a claim out of it. Neither changes anything yet: *Save changes* saves the
-  profile and the claims together, or nothing at all when something is wrong. The form then comes back with what you
-  typed and says what is wrong, field by field. Only the claims you edited, added or removed are written: one you did
-  not touch keeps the value it has, also when a sync changed it while the page was open.
-- **New user** has the same form, without claims to start with. Add the claims the person needs, for example the role or
+  leaves that number alone, and you can still change it in the profile ([whose number it is](sms.md#whose-number-it-is)). The same is said of a language the person chose themselves ([the account pages](account.md)). If the person gave themselves a [picture](account.md#a-picture), it is shown with the button *Remove picture*, for the picture that should not be there; nobody but the person can set one, and they can upload another afterwards. Below that is one form, *Edit user*, with the **profile** (names, e-mail, mobile phone, language, and whether they are an administrator)
+  and the person's **claims**. *Cancel* and *Save changes* are beside the heading of the form, and on a screen that is wide
+  and high enough the heading stays in sight while you scroll through the form. *Cancel* changes nothing and leads back to
+  the list as you left it.
+- **The claims** are a table with a row for every claim type, by name: a box *Include*, the name of the claim with its
+  description, and the field for its value, with the format it has to have and one value per line where a claim can have
+  several. A ticked box says that the person has the claim. To give somebody a claim, tick its box and enter the value;
+  to take one away, untick its box. Nothing changes until you press *Save changes*, which saves the profile and the
+  claims together, or nothing at all when something is wrong. The form then comes back with what you typed, says what is
+  wrong at the field, and opens at the first claim that needs a look. Two things it refuses instead of guessing what
+  you meant: a ticked box without a value, and a value beside a box that is not ticked. The pages run no script, so a
+  field stays open while its box is not ticked; a row that is not ticked is only shown stepped back. Only the claims you
+  edited, ticked or unticked are written: one you did not touch keeps the value it has, also when a sync changed it while
+  the page was open.
+- **New user** has the same form, with no box ticked. Tick the claims the person needs, for example the role or
   the customer number without which an application does not let them in, and *Create user* creates the person with them
   in one step, in the status "Not activated". Sending them the activation link comes next to it.
 - **Actions** on a person's page depend on their status: lock and unlock, send the activation link (or activate again),
