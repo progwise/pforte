@@ -8,6 +8,33 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+**Before you update:** back up the database. This release has two migrations (who locked a user, and the language a
+person chose); run them with `pforte migrate`, or let `MIGRATE_ON_START` do it. No setting is new or changed, and
+nothing is removed from the admin API or from what applications receive. These changes can affect what you already run,
+and each is described below:
+
+- **A sync or an import no longer overwrites a language a person chose themselves** on the account pages. A source
+  that should follow reads the new field `languageSetByUserAt`.
+- **The request log no longer shows what somebody searched for in the list of users.** The values of `search`, of
+  `claimValue` and of the admin API's `claim` appear as `REDACTED`. If you search your logs for such a value, it is
+  not there any more.
+- **One page of the administration, the list of users, now runs a script**, the second of pforte's pages after the
+  one for passkeys. pforte serves it under `/assets/`, as it serves the other, and the policy of that one page names
+  it. Nothing has to be set up for it, and the list works with the script blocked.
+- **An address of the list of users that somebody kept still opens**, but a `cursor` in it is ignored: the list has
+  numbered pages now, and starts with ten users sorted by name where it showed 25 in the order they were created.
+
+These show without your doing: the list of users in the administration has a search field, filters, headings that
+sort and a bar with pages; the form of a user saves profile and claims with one button, also for a new user; the page
+of a locked user says who locked them; and the overview of the account pages has *Change language*. The admin API has
+three new fields on a user (`lockedAt`, `lockedBy`, `languageSetByUserAt`), new parameters on `GET /admin/users`
+(`claimSet`, `claimNotSet`, and `page` with `sort` and `order`, whose answer has `total`), an optional `claims` on
+`POST /admin/users` and `PATCH /admin/users/{id}`, and an optional `ifOwnLockAt` on `POST /admin/users/{id}/unlock`.
+A sync that unlocks the people it locked can now tell its own locks from an administrator's, and should. There are new
+and changed texts for an installation with a `locales` folder; the entries below name them.
+
+### Added
+
 - **Account pages: a person chooses their language.** The account pages, the e-mails and the SMS come in the language
   stored for a person, and a person could not change it: whoever was created without one had English, whatever their
   application and their browser said. *Change language* on the Overview now lists the languages of the installation,
@@ -55,6 +82,24 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
   - For an installation with a `locales` folder, new texts: `manage.fact.locked`, `manage.fact.lockedBy.user`,
     `manage.fact.lockedBy.client`, `manage.fact.lockedBy.system` and `manage.fact.lockedBy.unknown`
     ([#135](https://github.com/progwise/pforte/issues/135)).
+- **Administration: a new user can be given claims, and a user's page has one button to save.** The form for a new user
+  had no field for claims, and the user's page had two forms: *Save* sent the profile alone, what was typed into the
+  claims was dropped without a word, and the page said "Nothing was changed." Both pages now have the same form with
+  the profile and the claims. *Add claim* puts the field of a claim type into the form and *Remove* takes one out;
+  *Create user* and *Save changes* save the profile and the claims together, or nothing at all. A value that does not
+  fit its claim type is named beside its field, with everything that was typed still in the form. The pages run no
+  script, as before: *Add claim* and *Remove* send the form and get it back changed. In the admin API, `POST
+  /admin/users` and `PATCH /admin/users/{id}` take an optional `claims` with the rules of `PUT
+  /admin/users/{id}/claims` (a type that is not named is left alone, an empty list removes its values), in one
+  transaction with the profile; their answers are as they were, and the `directory` scope is enough for it. **Nothing
+  needs doing.** For an installation with a `locales` folder: the texts `manage.user.save` and `manage.claims.help`
+  changed, `manage.claims.save` and `manage.claims.saved` are not shown any more (a file that replaces them still
+  loads), and new are `manage.claims.empty`, `manage.claims.add`, `manage.claims.toAdd`, `manage.claims.choose`,
+  `manage.claims.remove`, `manage.claims.removeNamed`, `manage.claims.removed` and `manage.claims.perLine`
+  ([the administration](docs/administration.md#users), [#128](https://github.com/progwise/pforte/issues/128)).
+
+### Changed
+
 - **Administration: the list of users can be searched, filtered, sorted and paged, and the way back from a user leads to
   where you were.** The list said little about where in a result you were, a claim could only be filtered by an exact
   value, and opening a user lost the search. Now a search field is above the list; below it the status and a claim
@@ -89,21 +134,13 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
     `manage.users.page`, `manage.users.pageNumber`, `manage.users.pageOf`, `manage.users.previous`,
     `manage.users.next`, `manage.users.show` and `manage.user.backToList`
     ([the administration](docs/administration.md#users), [#136](https://github.com/progwise/pforte/issues/136)).
-- **Administration: a new user can be given claims, and a user's page has one button to save.** The form for a new user
-  had no field for claims, and the user's page had two forms: *Save* sent the profile alone, what was typed into the
-  claims was dropped without a word, and the page said "Nothing was changed." Both pages now have the same form with
-  the profile and the claims. *Add claim* puts the field of a claim type into the form and *Remove* takes one out;
-  *Create user* and *Save changes* save the profile and the claims together, or nothing at all. A value that does not
-  fit its claim type is named beside its field, with everything that was typed still in the form. The pages run no
-  script, as before: *Add claim* and *Remove* send the form and get it back changed. In the admin API, `POST
-  /admin/users` and `PATCH /admin/users/{id}` take an optional `claims` with the rules of `PUT
-  /admin/users/{id}/claims` (a type that is not named is left alone, an empty list removes its values), in one
-  transaction with the profile; their answers are as they were, and the `directory` scope is enough for it. **Nothing
-  needs doing.** For an installation with a `locales` folder: the texts `manage.user.save` and `manage.claims.help`
-  changed, `manage.claims.save` and `manage.claims.saved` are not shown any more (a file that replaces them still
-  loads), and new are `manage.claims.empty`, `manage.claims.add`, `manage.claims.toAdd`, `manage.claims.choose`,
-  `manage.claims.remove`, `manage.claims.removeNamed`, `manage.claims.removed` and `manage.claims.perLine`
-  ([the administration](docs/administration.md#users), [#128](https://github.com/progwise/pforte/issues/128)).
+
+### Fixed
+
+- **Administration: a user's page no longer shows a person without claims when the claims could not be read.** When
+  the claims of a person or the claim types could not be read, the page of a user took that for "none": it showed
+  the person without claims, or a form that could add none, and the form for a new user did the same. Both now say
+  that something went wrong. Nothing was written wrongly before: the page only showed less than there was.
 
 ## 0.4.0 (2026-12-10)
 
