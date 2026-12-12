@@ -66,14 +66,18 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       expect(page.body).toContain('name="firstName" type="text" value="Anna"')
       expect(page.body).toContain('value="+4915112345678"')
       expect(page.body).toMatch(/<option value="en" selected>en<\/option>/)
-      // profile and claims are one form with one button to save them
+      // profile and claims are one form, with "Cancel" and its one button beside its heading, and none at its end
       expect(page.body).not.toContain(`action="/manage/users/${anna}/claims"`)
       expect(page.body.match(/<form class="parts"/g)).toHaveLength(1)
-      expect(page.body.match(/>Save changes<\/button>/g)).toHaveLength(2) // the one the Enter key presses, and the one that is seen
+      expect(page.body).toMatch(
+        new RegExp(`<form class="parts" method="post" action="/manage/users/${anna}">\\s*<div class="form-head"><h2>Edit user</h2><div class="buttons"><a class="button secondary" href="/manage/users#user-${anna}">Cancel</a> <button type="submit">Save changes</button></div></div>`),
+      )
+      expect(page.body.match(/>Save changes<\/button>/g)).toHaveLength(1)
+      expect(page.body.split('<form class="parts"')[1]!.split('</form>')[0]!.match(/<button/g)).toHaveLength(1)
       expect(page.body).not.toContain('Save claims')
+      expect(page.body).toContain('name="include_team_code" aria-label="Include team_code" checked>')
       expect(page.body).toContain('name="claim_team_code" type="text" value="MUC"')
       expect(page.body).toContain('Format: ^[A-Z]{3}$')
-      expect(page.body).toContain('name="removeClaim" value="team_code" formnovalidate aria-label="Remove team_code">Remove</button>')
       // the form carries what the field showed, to tell afterwards what was edited
       expect(page.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
       expect(page.body).toContain('href="/manage/users"')
@@ -156,7 +160,7 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
             expect(page.statusCode, `${address} without ${table}`).toBe(500)
             expect(page.body).toContain('<h1>Something went wrong</h1>')
             expect(page.body).not.toContain('<form class="parts"')
-            expect(page.body).not.toContain('No claims added.')
+            expect(page.body).not.toContain('name="claim_')
           }
         } finally {
           await h.database.pool.query(`alter table ${table}_away rename to ${table}`)
@@ -254,24 +258,37 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       (await h.database.pool.query(`select value from user_claims where user_id = $1 and claim_type_key = $2 order by value`, [id, type])).rows.map((row) => row.value)
     const hold = (id: string, value: string, type = 'team_code') => h.database.pool.query(`insert into user_claims (user_id, claim_type_key, value) values ($1, $2, $3)`, [id, type, value])
 
-    it('opens with the claims the person has, and offers the other types under "Add claim"', async () => {
+    /** The box "Include" of a claim type, ticked. */
+    const ticked = (...types: string[]) => Object.fromEntries(types.map((type) => [`include_${type}`, 'on']))
+
+    it('opens with a row for every claim type, by name, and ticks and fills the rows of the claims the person has', async () => {
       const ben = await userId('ben.keller@example.com')
       await h.database.pool.query(`delete from user_claims where user_id = $1`, [ben])
       const page = await get(`/manage/users/${ben}`)
 
-      expect(page.body).not.toContain('name="claim_')
-      expect(page.body).toContain('No claims added.')
-      expect(page.body).toMatch(/<select name="claimToAdd" aria-label="Claim to add">\s*<option value="">Choose a claim<\/option>[\s\S]*<option value="team_code">team_code<\/option>[\s\S]*<\/select> <button type="submit" class="secondary" name="addClaim" value="1" formnovalidate>Add claim<\/button>/)
+      expect(page.body).toContain('<thead><tr><th scope="col">Include</th><th scope="col">Claim name</th><th scope="col">Value</th></tr></thead>')
+      const rows = [...page.body.matchAll(/name="include_([a-z0-9_]+)"/g)].map((match) => match[1]!)
+      const types = (await h.database.pool.query(`select key from claim_types`)).rows.map((row) => row.key as string)
+      expect(rows.length).toBeGreaterThan(2)
+      expect(rows).toEqual(types.sort())
+      // nobody is ticked, every field is there and empty, and nothing is remembered
+      expect(page.body).toContain('<td><label class="include"><input type="checkbox" name="include_team_code" aria-label="Include team_code"></label></td>')
+      expect(page.body).toContain('<th scope="row"><label for="claim_team_code">team_code</label><small class="muted">The team</small></th>')
+      expect(page.body).toContain('name="claim_team_code" type="text" value="">')
+      expect(page.body).not.toMatch(/name="include_[a-z0-9_]+"[^>]* checked/)
+      expect(page.body).not.toContain('name="was_')
 
       await hold(ben, 'MUC')
       const held = await get(`/manage/users/${ben}`)
+      expect(held.body).toContain('name="include_team_code" aria-label="Include team_code" checked>')
       expect(held.body).toContain('name="claim_team_code" type="text" value="MUC"')
-      expect(held.body).not.toContain('<option value="team_code">')
+      expect(held.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
+      expect(held.body.match(/name="include_[a-z0-9_]+"[^>]* checked/g)).toHaveLength(1)
     })
 
     it('saves a claim with the button that saves the profile, also when the profile did not change', async () => {
       const ben = await userId('ben.keller@example.com')
-      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: ' MUC ' }))
+      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, ...ticked('team_code'), claim_team_code: ' MUC ' }))
 
       expect(page.body).toContain('Ben Keller was saved.')
       expect(page.body).not.toContain('Nothing was changed.')
@@ -282,7 +299,7 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
 
     it('saves the profile and the claims together', async () => {
       const ben = await userId('ben.keller@example.com')
-      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', claim_team_code: 'BER' }))
+      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', ...ticked('team_code'), claim_team_code: 'BER' }))
 
       expect(page.body).toContain('Benedikt Keller was saved.')
       expect((await h.database.pool.query(`select first_name from users where id = $1`, [ben])).rows[0].first_name).toBe('Benedikt')
@@ -293,9 +310,9 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       const ben = await userId('ben.keller@example.com')
       await hold(ben, 'MUC')
       const events = await h.count('audit_events')
-      expect((await follow(await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'MUC', was_team_code: 'MUC' }))).body).toContain('Nothing was changed.')
+      expect((await follow(await post(`/manage/users/${ben}`, { ...benForm, ...ticked('team_code'), claim_team_code: 'MUC', was_team_code: 'MUC' }))).body).toContain('Nothing was changed.')
       // typed in again by hand, with nothing to compare it to: the same answer
-      expect((await follow(await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'MUC' }))).body).toContain('Nothing was changed.')
+      expect((await follow(await post(`/manage/users/${ben}`, { ...benForm, ...ticked('team_code'), claim_team_code: 'MUC' }))).body).toContain('Nothing was changed.')
       expect(await h.count('audit_events')).toBe(events)
     })
 
@@ -307,24 +324,22 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
 
       // a sync gives the person another team while the administrator corrects the name
       await h.database.pool.query(`update user_claims set value = 'BER' where user_id = $1 and claim_type_key = 'team_code'`, [ben])
-      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', claim_team_code: 'MUC', was_team_code: 'MUC' }))
+      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', ...ticked('team_code'), claim_team_code: 'MUC', was_team_code: 'MUC' }))
 
       expect(page.body).toContain('Benedikt Keller was saved.')
       expect(await valuesOf(ben)).toEqual(['BER'])
       expect(page.body).toContain('name="claim_team_code" type="text" value="BER"')
-      // and across "Add claim" and "Remove" of another claim, which send the form and get it back
-      const added = await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'MUC', was_team_code: 'MUC', addClaim: '1', claimToAdd: 'branch_code' })
-      expect(added.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
-      expect(added.body).not.toContain('name="was_branch_code"')
-      const removed = await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'MUC', was_team_code: 'MUC', claim_branch_code: '', removeClaim: 'branch_code' })
-      expect(removed.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
-      expect(removed.body).not.toContain('Removed when you save')
+      // and across a form that was refused and came back: it still says what the field showed when the page was opened
+      const refused = await post(`/manage/users/${ben}`, { ...benForm, ...ticked('team_code', 'branch_code'), claim_team_code: 'MUC', was_team_code: 'MUC', claim_branch_code: '' })
+      expect(refused.statusCode).toBe(422)
+      expect(refused.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
+      expect(refused.body).not.toContain('name="was_branch_code"')
     })
 
     it('saves a claim that was edited, also when it was changed elsewhere in the meantime', async () => {
       const ben = await userId('ben.keller@example.com')
       await hold(ben, 'BER')
-      await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'HAM', was_team_code: 'MUC' })
+      await post(`/manage/users/${ben}`, { ...benForm, ...ticked('team_code'), claim_team_code: 'HAM', was_team_code: 'MUC' })
       expect(await valuesOf(ben)).toEqual(['HAM'])
     })
 
@@ -341,7 +356,7 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
         expect(opened.body).toContain('<input type="hidden" name="was_partner_no" value="00801\n00802">')
 
         // as a browser sends the untouched form back
-        await post(`/manage/users/${ben}`, { ...benForm, lastName: 'Kellermann', claim_branch_code: 'AB', was_branch_code: 'AB', claim_partner_no: '00801\r\n00802', was_partner_no: '00801\r\n00802' })
+        await post(`/manage/users/${ben}`, { ...benForm, lastName: 'Kellermann', ...ticked('branch_code', 'partner_no'), claim_branch_code: 'AB', was_branch_code: 'AB', claim_partner_no: '00801\r\n00802', was_partner_no: '00801\r\n00802' })
 
         expect((await h.database.pool.query(`select last_name from users where id = $1`, [ben])).rows[0].last_name).toBe('Kellermann')
         expect(await valuesOf(ben, 'branch_code')).toEqual(['A\nB'])
@@ -356,7 +371,7 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       const ben = await userId('ben.keller@example.com')
       await h.database.pool.query(`delete from user_claims where user_id = $1`, [ben])
       try {
-        await post(`/manage/users/${ben}`, { ...benForm, claim_partner_no: ' 00801 \r\n\r\n00802\n00801' })
+        await post(`/manage/users/${ben}`, { ...benForm, ...ticked('partner_no'), claim_partner_no: ' 00801 \r\n\r\n00802\n00801' })
         expect(await valuesOf(ben, 'partner_no')).toEqual(['00801', '00802'])
 
         const page = await get(`/manage/users/${ben}`)
@@ -367,82 +382,137 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       }
     })
 
-    it('"Add claim" puts the field into the form with the cursor in it, keeps what was typed, and saves nothing', async () => {
+    it('refuses a ticked box without a value at its row, with the cursor in it, keeps what was typed, and saves nothing', async () => {
       const ben = await userId('ben.keller@example.com')
+      await hold(ben, 'MUC')
       const events = await h.count('audit_events')
-      const response = await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', email: 'not-finished', addClaim: '1', claimToAdd: 'team_code' })
+      // emptied, for a claim the person has, and never filled, for one they do not have
+      const response = await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', ...ticked('team_code', 'branch_code'), claim_team_code: '  ', was_team_code: 'MUC', claim_branch_code: '' })
 
-      expect(response.statusCode).toBe(200)
-      expect(response.body).toContain('name="claim_team_code" type="text" value="" autofocus>')
-      expect(response.body).not.toContain('<option value="team_code">')
-      // the form is as it was typed, checked by nobody yet
+      expect(response.statusCode).toBe(422)
+      expect(response.body).toContain('<p class="flash error" role="alert">Please check the entries marked below.</p>')
+      const missing = '<small class="field-error">Enter a value, or untick &quot;Include&quot;.</small>'
+      expect(response.body).toContain(`name="claim_branch_code" type="text" value="" aria-invalid="true" autofocus>\n${missing}`)
+      expect(response.body).toMatch(/name="claim_team_code" type="text" value=" {2}" aria-invalid="true">\s*<small class="muted">[^<]*<\/small><small class="field-error">Enter a value/)
+      expect(response.body.match(/ autofocus/g)).toHaveLength(1)
+      expect(response.body).toContain('name="include_team_code" aria-label="Include team_code" checked>')
       expect(response.body).toContain('name="firstName" type="text" value="Benedikt"')
-      expect(response.body).toContain('value="not-finished"')
-      expect(response.body).not.toContain('role="alert"')
       expect((await h.database.pool.query(`select first_name from users where id = $1`, [ben])).rows[0].first_name).toBe('Ben')
+      expect(await valuesOf(ben)).toEqual(['MUC'])
       expect(await h.count('audit_events')).toBe(events)
     })
 
-    it('"Add claim" without a choice changes nothing in the form', async () => {
+    it('refuses a value beside a box that is not ticked, and neither saves nor drops it', async () => {
       const ben = await userId('ben.keller@example.com')
-      const response = await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'MUC', addClaim: '1', claimToAdd: '' })
+      const events = await h.count('audit_events')
+      const response = await post(`/manage/users/${ben}`, { ...benForm, lastName: 'Kellermann', claim_team_code: 'MUC' })
 
-      expect(response.statusCode).toBe(200)
-      expect(response.body).toContain('name="claim_team_code" type="text" value="MUC">')
-      expect(await valuesOf(ben)).toEqual([])
-    })
-
-    it('does not take a claim away with a field that was added and left empty', async () => {
-      const ben = await userId('ben.keller@example.com')
-      // the person got the claim elsewhere after the page was opened without it
-      await hold(ben, 'MUC')
-      await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: '' })
-      expect(await valuesOf(ben)).toEqual(['MUC'])
-    })
-
-    it('"Remove" takes the field out of the form, and the claim is removed when the form is saved', async () => {
-      const ben = await userId('ben.keller@example.com')
-      await hold(ben, 'MUC')
-
-      const response = await post(`/manage/users/${ben}`, { ...benForm, lastName: 'Kellermann', claim_team_code: 'MUC', was_team_code: 'MUC', removeClaim: 'team_code' })
-      expect(response.statusCode).toBe(200)
-      expect(response.body).not.toContain('name="claim_team_code"')
-      expect(response.body).toContain('<option value="team_code">team_code</option>')
-      expect(response.body).toContain('Removed when you save: team_code')
-      expect(response.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
+      expect(response.statusCode).toBe(422)
+      expect(response.body).toContain('Please check the entries marked below.')
+      expect(response.body).toMatch(/name="claim_team_code" type="text" value="MUC" aria-invalid="true" autofocus>\s*<small class="muted">[^<]*<\/small><small class="field-error">Tick &quot;Include&quot; to save this value, or clear the field\.<\/small>/)
+      expect(response.body).toContain('<input type="checkbox" name="include_team_code" aria-label="Include team_code">')
       expect(response.body).toContain('value="Kellermann"')
-      // nothing has happened yet
+      expect((await h.database.pool.query(`select last_name from users where id = $1`, [ben])).rows[0].last_name).toBe('Keller')
+      expect(await valuesOf(ben)).toEqual([])
+      expect(await h.count('audit_events')).toBe(events)
+
+      // ticked, it is saved
+      await post(`/manage/users/${ben}`, { ...benForm, ...ticked('team_code'), claim_team_code: 'MUC' })
+      expect(await valuesOf(ben)).toEqual(['MUC'])
+    })
+
+    it('removes a claim whose box was unticked, when the form is saved and not before', async () => {
+      const ben = await userId('ben.keller@example.com')
+      await hold(ben, 'MUC')
+
+      // refused for another reason: the box is still not ticked, and the claim is still there
+      const refused = await post(`/manage/users/${ben}`, { ...benForm, firstName: '', claim_team_code: 'MUC', was_team_code: 'MUC' })
+      expect(refused.statusCode).toBe(422)
+      expect(refused.body).toContain('<input type="checkbox" name="include_team_code" aria-label="Include team_code">')
+      expect(refused.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
       expect(await valuesOf(ben)).toEqual(['MUC'])
 
-      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, was_team_code: 'MUC' }))
+      const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'MUC', was_team_code: 'MUC' }))
       expect(page.body).toContain('Ben Keller was saved.')
+      expect(page.body).toContain('<input type="checkbox" name="include_team_code" aria-label="Include team_code">')
+      expect(page.body).toContain('name="claim_team_code" type="text" value="">')
       expect(await valuesOf(ben)).toEqual([])
       expect((await h.audit('user.claims.set', ben)).at(-1).details.changes).toEqual({ team_code: { from: ['MUC'], to: [] } })
     })
 
-    it('puts the field of a claim that was removed back empty when it is added again', async () => {
+    it('removes a claim whose box was unticked whatever its field holds: the box decides', async () => {
       const ben = await userId('ben.keller@example.com')
       await hold(ben, 'MUC')
-      const response = await post(`/manage/users/${ben}`, { ...benForm, was_team_code: 'MUC', addClaim: '1', claimToAdd: 'team_code' })
-
-      expect(response.body).toContain('name="claim_team_code" type="text" value="" autofocus>')
-      expect(response.body).not.toContain('Removed when you save')
-      // left empty and saved, the claim is still removed: its field had a value when the page was opened
-      await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: '', was_team_code: 'MUC' })
+      await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: 'BER', was_team_code: 'MUC' })
       expect(await valuesOf(ben)).toEqual([])
     })
 
-    it('removes a claim whose field is emptied', async () => {
+    it('does not take a claim away with a row that was never ticked', async () => {
       const ben = await userId('ben.keller@example.com')
+      // the person got the claim elsewhere after the page was opened without it
       await hold(ben, 'MUC')
-      await post(`/manage/users/${ben}`, { ...benForm, claim_team_code: '  ', was_team_code: 'MUC' })
-      expect(await valuesOf(ben)).toEqual([])
+      await post(`/manage/users/${ben}`, { ...benForm, lastName: 'Kellermann', claim_team_code: '' })
+      expect((await h.database.pool.query(`select last_name from users where id = $1`, [ben])).rows[0].last_name).toBe('Kellermann')
+      expect(await valuesOf(ben)).toEqual(['MUC'])
     })
 
-    it('forgets what was removed of a claim type that is gone, so that the form can be saved', async () => {
+    it('lets a form be saved that still has a claim of a type that was deleted while it was open', async () => {
       const ben = await userId('ben.keller@example.com')
-      const response = await post(`/manage/users/${ben}`, { ...benForm, was_zz_gone: 'X', addClaim: '1', claimToAdd: '' })
-      expect(response.body).not.toContain('zz_gone')
+      // unticked: there is nothing left to remove, and asking the API to would only get the whole form refused
+      const unticked = await follow(await post(`/manage/users/${ben}`, { ...benForm, lastName: 'Kellermann', claim_zz_gone: 'X', was_zz_gone: 'X' }))
+      expect(unticked.body).toContain('Ben Kellermann was saved.')
+      expect(unticked.body).not.toContain('zz_gone')
+      // left as it was: not mentioned to the API either
+      const left = await follow(await post(`/manage/users/${ben}`, { ...benForm, ...ticked('zz_gone'), claim_zz_gone: 'X', was_zz_gone: 'X' }))
+      expect(left.body).toContain('Ben Keller was saved.')
+
+      // edited: the API says that the type does not exist, and the row is there to say it at
+      const edited = await post(`/manage/users/${ben}`, { ...benForm, ...ticked('zz_gone'), claim_zz_gone: 'Y\nZ', was_zz_gone: 'X' })
+      expect(edited.statusCode).toBe(422)
+      expect(edited.body).toMatch(/<textarea id="claim_zz_gone" name="claim_zz_gone" rows="3" aria-invalid="true" autofocus>Y\nZ<\/textarea>\s*<small class="field-error">/)
+      // a row of a type that is gone with nothing in it is not shown again
+      const empty = await post(`/manage/users/${ben}`, { ...benForm, firstName: '', claim_zz_gone: '' })
+      expect(empty.statusCode).toBe(422)
+      expect(empty.body).not.toContain('zz_gone')
+    })
+
+    it('keeps the lines of a field as lines when its claim type takes one value by now, and never joins them into one value', async () => {
+      const ben = await userId('ben.keller@example.com')
+      await h.database.pool.query(`insert into claim_types (key, description, multi_valued) values ('zz_colour', 'Colours', true) on conflict (key) do update set multi_valued = true`)
+      try {
+        // the page is opened while the type takes several values: its field has room for lines
+        expect((await get(`/manage/users/${ben}`)).body).toContain('<textarea id="claim_zz_colour" name="claim_zz_colour" rows="2"></textarea>')
+        // another administrator makes it a type of one value, which nobody holding several values allows
+        await h.database.pool.query(`update claim_types set multi_valued = false where key = 'zz_colour'`)
+
+        // two lines, and the tick forgotten: the form comes back with the two lines
+        const unticked = await post(`/manage/users/${ben}`, { ...benForm, claim_zz_colour: 'red\r\nblue' })
+        expect(unticked.statusCode).toBe(422)
+        expect(unticked.body).toContain('<textarea id="claim_zz_colour" name="claim_zz_colour" rows="3" aria-invalid="true" autofocus>red\r\nblue</textarea>')
+        expect(unticked.body).toContain('Tick &quot;Include&quot; to save this value')
+        expect(unticked.body).not.toContain('redblue')
+
+        // ticked as the form asked: the API takes one value for this claim, and nothing is saved, least of all "redblue"
+        const included = await post(`/manage/users/${ben}`, { ...benForm, ...ticked('zz_colour'), claim_zz_colour: 'red\r\nblue' })
+        expect(included.statusCode).toBe(422)
+        expect(included.body).toMatch(/<textarea id="claim_zz_colour" name="claim_zz_colour" rows="3" aria-invalid="true" autofocus>red\r\nblue<\/textarea>\s*<small class="field-error">[^<]+<\/small>/)
+        expect(included.body).not.toContain('redblue')
+        expect(await valuesOf(ben, 'zz_colour')).toEqual([])
+
+        // one of the two chosen: saved, and shown in a field of one line from then on
+        const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, ...ticked('zz_colour'), claim_zz_colour: 'blue\r\n' }))
+        expect(await valuesOf(ben, 'zz_colour')).toEqual(['blue'])
+        expect(page.body).toContain('name="claim_zz_colour" type="text" value="blue">')
+
+        // the same for somebody new
+        const created = await post('/manage/users', { firstName: 'Neo', lastName: 'Lines', email: 'new.lines@example.com', language: 'en', claim_zz_colour: 'red\r\nblue' })
+        expect(created.statusCode).toBe(422)
+        expect(created.body).toContain('rows="3" aria-invalid="true" autofocus>red\r\nblue</textarea>')
+        expect(created.body).not.toContain('redblue')
+      } finally {
+        await h.database.pool.query(`delete from user_claims where claim_type_key = 'zz_colour'`)
+        await h.database.pool.query(`delete from claim_types where key = 'zz_colour'`)
+      }
     })
 
     it('leaves a claim alone that the form does not mention', async () => {
@@ -453,7 +523,7 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
 
       await post(`/manage/users/${anna}`, { ...annaForm, lastName: 'Schmidt-Meier' })
       expect(await valuesOf(anna)).toEqual(['MUC'])
-      await post(`/manage/users/${anna}`, { ...annaForm, claim_team_code: 'BER', was_team_code: 'MUC' })
+      await post(`/manage/users/${anna}`, { ...annaForm, ...ticked('team_code'), claim_team_code: 'BER', was_team_code: 'MUC' })
       expect(await valuesOf(anna)).toEqual(['BER'])
       expect(await others()).toBe(before)
     })
@@ -462,11 +532,11 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       const ben = await userId('ben.keller@example.com')
       await hold(ben, 'MUC')
       const events = await h.count('audit_events')
-      const response = await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', claim_team_code: 'munich', was_team_code: 'MUC' })
+      const response = await post(`/manage/users/${ben}`, { ...benForm, firstName: 'Benedikt', ...ticked('team_code'), claim_team_code: 'munich', was_team_code: 'MUC' })
 
       expect(response.statusCode).toBe(422)
       expect(response.body).toContain('Please check the entries marked below.')
-      expect(response.body).toMatch(/name="claim_team_code" type="text" value="munich" aria-invalid="true">\s*<small class="muted">[^<]*<\/small><small class="field-error">[^<]*munich[^<]*team_code[^<]*<\/small>/)
+      expect(response.body).toMatch(/name="claim_team_code" type="text" value="munich" aria-invalid="true" autofocus>\s*<small class="muted">[^<]*<\/small><small class="field-error">[^<]*munich[^<]*team_code[^<]*<\/small>/)
       expect(response.body).toContain('name="firstName" type="text" value="Benedikt"')
       expect((await h.database.pool.query(`select first_name from users where id = $1`, [ben])).rows[0].first_name).toBe('Ben')
       expect(response.body).toContain('<input type="hidden" name="was_team_code" value="MUC">')
@@ -476,19 +546,20 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
 
     it('keeps the claims that were typed when the e-mail address is taken', async () => {
       const ben = await userId('ben.keller@example.com')
-      const response = await post(`/manage/users/${ben}`, { ...benForm, email: 'anna.schmidt@example.com', claim_team_code: 'MUC' })
+      const response = await post(`/manage/users/${ben}`, { ...benForm, email: 'anna.schmidt@example.com', ...ticked('team_code'), claim_team_code: 'MUC' })
 
       expect(response.statusCode).toBe(409)
       expect(response.body).toContain('The change was not made:')
+      expect(response.body).toContain('name="include_team_code" aria-label="Include team_code" checked>')
       expect(response.body).toContain('name="claim_team_code" type="text" value="MUC">')
       expect(await valuesOf(ben)).toEqual([])
     })
 
     it('shows a claim name as text and never as markup, and ignores a field that cannot be a claim', async () => {
       const ben = await userId('ben.keller@example.com')
-      const response = await post(`/manage/users/${ben}`, { ...benForm, 'claim_"><script>': 'x', claim_team_code: '"><script>alert(1)</script>', addClaim: '1', claimToAdd: '"><img>' })
+      const response = await post(`/manage/users/${ben}`, { ...benForm, 'claim_"><script>': 'x', 'include_"><img>': 'on', claim_team_code: '"><script>alert(1)</script>' })
 
-      expect(response.statusCode).toBe(200)
+      expect(response.statusCode).toBe(422)
       expect(response.body).not.toContain('<script>')
       expect(response.body).not.toContain('<img>')
       expect(response.body).toContain('value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"')
@@ -507,40 +578,42 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       expect(page.body).toContain('<h1>New user</h1>')
       expect(page.body).toContain('action="/manage/users"')
       expect(page.body).toMatch(/<option value="en" selected>en<\/option>/)
-      expect(page.body).toContain('Create user')
-      // no claim yet, and every type to choose from
-      expect(page.body).not.toContain('name="claim_')
-      expect(page.body).toContain('No claims added.')
-      expect(page.body).toContain('<option value="team_code">team_code</option>')
-      expect(page.body).toContain('<option value="partner_no">partner_no</option>')
+      // the heading of the page is the heading of the form, with "Cancel" and the button beside it
+      expect(page.body).toContain('<div class="form-head"><h1>New user</h1><div class="buttons"><a class="button secondary" href="/manage/users">Cancel</a> <button type="submit">Create user</button></div></div>')
+      expect(page.body.match(/<h1>/g)).toHaveLength(1)
+      expect(page.body.match(/>Create user<\/button>/g)).toHaveLength(1)
+      // every claim type has a row, and none is ticked
+      expect(page.body).toContain('<input type="checkbox" name="include_team_code" aria-label="Include team_code">')
+      expect(page.body).toContain('name="claim_team_code" type="text" value="">')
+      expect(page.body).toContain('<textarea id="claim_partner_no" name="claim_partner_no" rows="2"></textarea>')
+      expect(page.body).not.toMatch(/name="include_[a-z0-9_]+"[^>]* checked/)
+      expect(page.body).not.toContain('name="was_')
     })
 
-    it('"Add claim" puts the field into the form and creates nobody; "Remove" takes it out again', async () => {
-      const typed = { firstName: 'Neo', lastName: '', email: 'new.claims@example.com', phone: '', language: 'de' }
-      const added = await post('/manage/users', { ...typed, addClaim: '1', claimToAdd: 'team_code' })
+    it('creates nobody while a box and its field say different things, and comes back with what was typed', async () => {
+      const typed = { firstName: 'Neo', lastName: 'Claims', email: 'new.claims@example.com', phone: '', language: 'de' }
+      const unticked = await post('/manage/users', { ...typed, claim_team_code: 'MUC' })
 
-      expect(added.statusCode).toBe(200)
-      expect(added.body).toContain('<h1>New user</h1>')
-      expect(added.body).toContain('name="claim_team_code" type="text" value="" autofocus>')
-      expect(added.body).toContain('Format: ^[A-Z]{3}$')
-      expect(added.body).not.toContain('<option value="team_code">')
-      expect(added.body).toContain('name="firstName" type="text" value="Neo"')
-      expect(added.body).toMatch(/<option value="de" selected>de<\/option>/)
-      expect(added.body).not.toContain('role="alert"')
-
-      const removed = await post('/manage/users', { ...typed, claim_team_code: 'MUC', removeClaim: 'team_code' })
-      expect(removed.statusCode).toBe(200)
-      expect(removed.body).not.toContain('name="claim_team_code"')
-      expect(removed.body).toContain('<option value="team_code">team_code</option>')
+      expect(unticked.statusCode).toBe(422)
+      expect(unticked.body).toContain('<h1>New user</h1>')
+      expect(unticked.body).toContain('Please check the entries marked below.')
+      expect(unticked.body).toMatch(/name="claim_team_code" type="text" value="MUC" aria-invalid="true" autofocus>\s*<small class="muted">Format: \^\[A-Z\]\{3\}\$<\/small><small class="field-error">Tick &quot;Include&quot;/)
+      expect(unticked.body).toContain('name="firstName" type="text" value="Neo"')
+      expect(unticked.body).toMatch(/<option value="de" selected>de<\/option>/)
       // there is nothing to remove from somebody who does not exist
-      expect(removed.body).not.toContain('name="was_')
-      expect(removed.body).not.toContain('Removed when you save')
+      expect(unticked.body).not.toContain('name="was_')
+
+      const empty = await post('/manage/users', { ...typed, include_team_code: 'on', claim_team_code: '', was_team_code: 'MUC' })
+      expect(empty.statusCode).toBe(422)
+      expect(empty.body).toContain('Enter a value, or untick &quot;Include&quot;.')
+      expect(empty.body).toContain('name="include_team_code" aria-label="Include team_code" checked>')
+      expect(empty.body).not.toContain('name="was_')
 
       expect((await h.database.pool.query(`select count(*) from users where email = 'new.claims@example.com'`)).rows[0].count).toBe('0')
     })
 
     it('creates them with their claims in one step', async () => {
-      const response = await post('/manage/users', { firstName: 'Neo', lastName: 'Claims', email: 'new.claims@example.com', language: 'en', claim_team_code: 'MUC', claim_partner_no: '00811\n00812', claim_branch_code: '' })
+      const response = await post('/manage/users', { firstName: 'Neo', lastName: 'Claims', email: 'new.claims@example.com', language: 'en', include_team_code: 'on', include_partner_no: 'on', claim_team_code: 'MUC', claim_partner_no: '00811\n00812', claim_branch_code: '' })
       const page = await follow(response)
 
       expect(page.body).toContain('Neo Claims was created.')
@@ -558,11 +631,11 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
     })
 
     it('creates nobody when a claim is not valid, says so beside the field, and keeps everything that was typed', async () => {
-      const response = await post('/manage/users', { firstName: 'Neo', lastName: 'Claims', email: 'new.claims@example.com', phone: '+4915112345678', language: 'en', isAdmin: 'on', claim_team_code: 'munich', claim_partner_no: '00811' })
+      const response = await post('/manage/users', { firstName: 'Neo', lastName: 'Claims', email: 'new.claims@example.com', phone: '+4915112345678', language: 'en', isAdmin: 'on', include_team_code: 'on', include_partner_no: 'on', claim_team_code: 'munich', claim_partner_no: '00811' })
 
       expect(response.statusCode).toBe(422)
       expect(response.body).toContain('Please check the entries marked below.')
-      expect(response.body).toMatch(/name="claim_team_code" type="text" value="munich" aria-invalid="true">\s*<small class="muted">[^<]*<\/small><small class="field-error">[^<]*munich/)
+      expect(response.body).toMatch(/name="claim_team_code" type="text" value="munich" aria-invalid="true" autofocus>\s*<small class="muted">[^<]*<\/small><small class="field-error">[^<]*munich/)
       expect(response.body).toMatch(/<textarea id="claim_partner_no" name="claim_partner_no" rows="2">00811<\/textarea>/)
       expect(response.body).toContain('value="new.claims@example.com"')
       expect(response.body).toContain('value="+4915112345678"')
@@ -571,7 +644,7 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
     })
 
     it('keeps the profile and the claims that were typed when the e-mail address already belongs to somebody', async () => {
-      const response = await post('/manage/users', { firstName: 'Ben', lastName: 'Again', email: 'ben.keller@example.com', language: 'en', claim_team_code: 'MUC' })
+      const response = await post('/manage/users', { firstName: 'Ben', lastName: 'Again', email: 'ben.keller@example.com', language: 'en', include_team_code: 'on', claim_team_code: 'MUC' })
 
       expect(response.statusCode).toBe(409)
       expect(response.body).toContain('The change was not made:')
@@ -651,8 +724,11 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       expect(refused.body).toContain(`action="/manage/users/${ben}?${carried}"`)
       expect(refused.body).toContain(`href="/manage/users?${carried}#user-${ben}"`)
 
-      const added = await post(`/manage/users/${ben}?${LIST}`, { firstName: 'Ben', lastName: 'Keller', email: 'ben.keller@example.com', language: 'en', claimToAdd: 'team_code', addClaim: '1' })
-      expect(added.body).toContain(`action="/manage/users/${ben}?${carried}"`)
+      // and a form that was not sent to the API at all, for a value without its tick
+      const unticked = await post(`/manage/users/${ben}?${LIST}`, { firstName: 'Ben', lastName: 'Keller', email: 'ben.keller@example.com', language: 'en', claim_team_code: 'MUC' })
+      expect(unticked.statusCode).toBe(422)
+      expect(unticked.body).toContain(`action="/manage/users/${ben}?${carried}"`)
+      expect(unticked.body).toContain(`<a class="button secondary" href="/manage/users?${carried}#user-${ben}">Cancel</a>`)
     })
 
     it('carries the list through an action on the person, and through what is removed on their page', async () => {
