@@ -8,6 +8,21 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+**Before you update:** nothing to do. This release has no migration, no new or changed setting and no new texts for a
+`locales` folder. The admin API has one new, optional parameter; an answer without it is as it was, and what
+applications receive is unchanged.
+
+### Added
+
+- **The admin API: the list of users can carry their claims.** `GET /admin/users?include=claims` gives every user of
+  the answer `claims`: the values by claim type, as `GET /admin/users/{id}/claims` answers with them, and `{}` for a
+  user without any. Until now a caller that had to know who carries which value asked once per user. A sync that
+  decides by a claim, such as the number of a partner whose record is suspended, did that at every run for every user
+  it had not just written. The parameter works with `cursor` and with `page`, and with every filter. pforte reads the
+  claims of a page in one statement, whatever the size of the page. The `directory` scope is enough, as for the claims
+  of one user. Without the parameter the answer has no `claims` and costs what it did. See
+  [syncing users](docs/syncing-users.md#people-who-are-no-longer-in-the-source).
+
 ## 0.5.0 (2026-12-12)
 
 **Before you update:** back up the database. This release has two migrations (who locked a user, and the language a

@@ -4,6 +4,7 @@ import {
   deleteUser,
   findUserByEmailForChange,
   findUserById,
+  getClaimsOfUsers,
   getUserClaims,
   listUsers,
   listUsersPage,
@@ -191,7 +192,11 @@ export const usersRoutes =
             '`cursor` cannot be combined with `page`, `sort` or `order`.\n\n' +
             'The filters work with both and have to hold together: `search` finds a part of the name or the e-mail address, ' +
             '`claim=<type>:<value>` the users who have this value, `claimSet=<type>` those who have any value of the claim type ' +
-            'and `claimNotSet=<type>` those who have none.',
+            'and `claimNotSet=<type>` those who have none.\n\n' +
+            'With `include=claims` every user of the answer has `claims`: the values by claim type, as GET /users/{id}/claims ' +
+            'answers with them, and `{}` for a user without any. It works with both ways of paging and with every filter, and ' +
+            'saves a caller that has to know who carries which value, such as a sync, the request per user. Without it the ' +
+            'answer has no `claims`.',
           querystring: z
             .object({
               search: z.string().trim().min(1).max(200).optional(),
@@ -208,11 +213,16 @@ export const usersRoutes =
               sort: z.enum(USER_SORTS).optional(),
               order: z.enum(['asc', 'desc']).optional(),
               limit: z.coerce.number().int().min(1).max(200).default(50),
+              include: z.enum(['claims']).optional().describe('`claims`: every user of the answer comes with their claims.'),
             })
             .refine((query) => !query.cursor || (query.page === undefined && !query.sort && !query.order), 'Use either cursor, or page with sort and order'),
           response: {
             200: z.object({
-              items: z.array(userSchema),
+              items: z.array(
+                userSchema.extend({
+                  claims: claimValues.optional().describe('Only with `include=claims`: the values the user has, by claim type. `{}` for a user without any.'),
+                }),
+              ),
               nextCursor: z.uuid().optional().describe('Paging with `cursor`: where the next page begins. Missing on the last page.'),
               total: z.number().int().optional().describe('Paging with `page`: how many users the filters match in all.'),
             }),
@@ -221,15 +231,21 @@ export const usersRoutes =
         },
       },
       async (request) => {
-        const { search, status, claim, claimSet, claimNotSet, cursor, page, sort, order, limit } = request.query
+        const { search, status, claim, claimSet, claimNotSet, cursor, page, sort, order, limit, include } = request.query
         const separator = claim?.indexOf(':') ?? -1
         const filters = { search, status, claim: claim ? { type: claim.slice(0, separator), value: claim.slice(separator + 1) } : undefined, claimSet, claimNotSet }
+        // The claims of a page in one read, whatever its size, and only for a caller that asked for them.
+        const answered = async (users: UserRow[]) => {
+          if (include !== 'claims') return users.map((user) => toUserDto(user, issuer))
+          const claims = await getClaimsOfUsers(db, users.map((user) => user.id))
+          return users.map((user) => ({ ...toUserDto(user, issuer), claims: claims.get(user.id) }))
+        }
         if (page !== undefined || sort || order) {
           const { items, total } = await listUsersPage(db, { ...filters, sort, descending: order === 'desc', page: page ?? 1, limit })
-          return { items: items.map((user) => toUserDto(user, issuer)), total }
+          return { items: await answered(items), total }
         }
         const { items, nextCursor } = await listUsers(db, { ...filters, after: cursor, limit })
-        return { items: items.map((user) => toUserDto(user, issuer)), nextCursor }
+        return { items: await answered(items), nextCursor }
       },
     )
 

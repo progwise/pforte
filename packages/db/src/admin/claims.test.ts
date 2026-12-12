@@ -5,6 +5,7 @@ import {
   ClaimsError,
   createClaimType,
   deleteClaimType,
+  getClaimsOfUsers,
   getClaimType,
   getUserClaims,
   removeUserClaim,
@@ -111,6 +112,31 @@ describe.skipIf(!hasDatabase)('admin claims', () => {
       ])
       // The valid change to branch_code was not applied either.
       expect(await getUserClaims(database.db, user.id)).toEqual({ branch_code: ['KEEP'] })
+    })
+  })
+
+  describe('the claims of several users', () => {
+    it('reads them by user, in the order one user\'s claims come in, with {} for somebody without any', async () => {
+      const [first, second, without] = [await newUser(), await newUser(), await newUser()]
+      await set(first, { partner_no: ['00003', '00001'], branch_code: ['north'] })
+      await set(second, { customer_no: ['20001'] })
+
+      const claims = await getClaimsOfUsers(database.db, [without.id, second.id, first.id])
+
+      expect([...claims.keys()]).toEqual([without.id, second.id, first.id])
+      expect(claims.get(without.id)).toEqual({})
+      expect(claims.get(second.id)).toEqual({ customer_no: ['20001'] })
+      expect(JSON.stringify(claims.get(first.id))).toBe(JSON.stringify(await getUserClaims(database.db, first.id)))
+      expect(claims.get(first.id)).toEqual({ branch_code: ['north'], partner_no: ['00001', '00003'] })
+    })
+
+    it('answers nobody with nothing, and leaves out whoever was not asked for', async () => {
+      const [asked, other] = [await newUser(), await newUser()]
+      await set(asked, { branch_code: ['south'] })
+      await set(other, { branch_code: ['west'] })
+
+      expect((await getClaimsOfUsers(database.db, [])).size).toBe(0)
+      expect(Object.fromEntries(await getClaimsOfUsers(database.db, [asked.id]))).toEqual({ [asked.id]: { branch_code: ['south'] } })
     })
   })
 

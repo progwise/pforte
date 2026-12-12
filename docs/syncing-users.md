@@ -140,6 +140,20 @@ and `claimNotSet=partner_no` (who has none). Read everybody with the cursor: the
 `sort`, `order`, with a `total`) are for looking through a list, and somebody who is created or changed between two of them
 can come twice or not at all.
 
+A source that delivers records and not people, such as partners, customers or members, decides by a claim and not by
+an address: when a record is suspended, everybody who carries its number is to be locked, also a second user of the
+record at another address and one an administrator made by hand. For that a run has to know the values of every user,
+not only of those it wrote. `include=claims` adds them to the list, so that nobody has to be asked for one by one with
+`GET /admin/users/{id}/claims`. Every user of the answer then has `claims`, the values by claim type, and `{}` for
+somebody without any (the other fields of the user are left out here):
+
+```json
+{ "email": "ada.example@example.com", "status": "active", "claims": { "partner_no": ["10001"] } }
+```
+
+It works with the cursor, with the numbered pages and with every filter: `claimSet=partner_no&include=claims` reads
+only the people who carry a number at all, with the number. Without the parameter the answer has no `claims`.
+
 Two rules keep a bad run from doing harm: **never lock administrators** (the API refuses to take the last active administrator away
 anyway), and **refuse to lock more than a small share of everybody**. A list that was cut off, or an empty one, would otherwise lock
 the whole organisation. The command line import does both, and has a limit of 20% by default.

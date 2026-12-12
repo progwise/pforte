@@ -40,6 +40,22 @@ export const getUserClaims = async (db: DatabaseOrTransaction, userId: string): 
   return claims
 }
 
+/**
+ * The claims of several users in one read, for a page of a list: by user id, with `{}` for a user without any, in
+ * the order `getUserClaims` gives them for one.
+ */
+export const getClaimsOfUsers = async (db: DatabaseOrTransaction, userIds: string[]): Promise<Map<string, ClaimValues>> => {
+  const claims = new Map<string, ClaimValues>(userIds.map((id) => [id, {}]))
+  if (userIds.length === 0) return claims
+  const rows = await db
+    .select({ userId: userClaims.userId, type: userClaims.claimTypeKey, value: userClaims.value })
+    .from(userClaims)
+    .where(inArray(userClaims.userId, userIds))
+    .orderBy(asc(userClaims.claimTypeKey), asc(userClaims.value))
+  for (const { userId, type, value } of rows) (claims.get(userId)![type] ??= []).push(value)
+  return claims
+}
+
 const matches = (pattern: string | null, value: string) => pattern === null || new RegExp(pattern).test(value)
 
 /** Checks wanted values against the claim types and reports every problem, not just the first. */
