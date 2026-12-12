@@ -45,6 +45,16 @@ ${choices.map((choice) => `<option value="${escapeHtml(choice.value)}"${choice.v
 export const checkbox = (options: { id: string; name?: string; label: string; checked?: boolean }) =>
   `<div><label class="check" for="${escapeHtml(options.id)}"><input id="${escapeHtml(options.id)}" name="${escapeHtml(options.name ?? options.id)}" type="checkbox"${options.checked ? ' checked' : ''}> ${escapeHtml(options.label)}</label></div>`
 
+/**
+ * The heading of a form with its buttons beside it: "Cancel" on the left, where the form has one, and the button
+ * that sends the form on the right. The button is inside its form, so it sends that form and no other on the page.
+ */
+export const formHead = (options: { title: string; level: 1 | 2; submit?: string; cancel?: { href: string; label: string } }) => {
+  const { title, level, submit, cancel } = options
+  const buttons = [cancel ? link(cancel.href, cancel.label, 'button secondary') : '', submit ? `<button type="submit">${escapeHtml(submit)}</button>` : ''].filter(Boolean).join(' ')
+  return `<div class="form-head"><h${level}>${escapeHtml(title)}</h${level}>${buttons ? `<div class="buttons">${buttons}</div>` : ''}</div>`
+}
+
 export const badge = (kind: string, label: string) => `<span class="badge ${escapeHtml(kind)}">${escapeHtml(label)}</span>`
 
 export const link = (href: string, label: string, className = '') =>
