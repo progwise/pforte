@@ -53,10 +53,13 @@ export const registerUsersList = (app: FastifyInstance, ctx: ManageContext) => {
 
     const types = await api(request, session, { method: 'GET', url: '/claim-types' })
     if (types.statusCode === 401) return sessionEnded(reply)
-    const claimTypes = types.statusCode === 200 ? (types.json().items as { key: string }[]).map((type) => type.key) : []
+    // Without the claim types a filter on a claim cannot be told from one on a type that is gone. The page says that
+    // something went wrong: a list that is narrowed by less than its address says would look like the answer.
+    if (types.statusCode !== 200) return failed(request, reply, session, 'users', types)
+    const claimTypes = (types.json().items as { key: string }[]).map((type) => type.key)
 
     const asked = listViewFrom(request.query)
-    // A claim type that is gone narrows nothing any more.
+    // A claim type that is gone, which only the list of types can say, narrows nothing any more.
     let view: ListView = claimTypes.includes(asked.claimType) ? asked : { ...asked, claimType: '', claimMode: 'set', claimValue: '' }
 
     const read = (pageNumber: number) => {
