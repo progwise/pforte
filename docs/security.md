@@ -280,6 +280,10 @@ Secrets come from the environment or from files (`NAME_FILE`, for Docker and Kub
 The request log hides the values of sensitive parameters in addresses: the token of an activation link, e-mail addresses
 (`email`, `login_hint`), `id_token_hint`, codes and secrets appear as `REDACTED`. So does the random part of the address
 of a [picture](#a-persons-picture), which is all that protects the picture: a fetch is logged as `/pictures/REDACTED`.
+What somebody looked for in the list of users is hidden as well: the search, which is a name or an e-mail address, and
+the value of a claim filter (`search` and `claimValue` in the administration, `search` and `claim` in the admin API).
+The pages of a user carry the list they were opened from in their address, so the log says which user was opened and
+what was done, and that the list was narrowed, but not by what.
 Passwords, codes and tokens are not logged anywhere else either. Sign-in events in the audit log keep an address that no user has only as a hash.
 
 Everything in pforte's log can contain client addresses (`remoteAddress`), which are personal data in many places. Keep the

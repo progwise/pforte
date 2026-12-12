@@ -11,6 +11,19 @@ describe('the address of a request in the log', () => {
     )
   })
 
+  it('hides what somebody looked for in the list of users, and keeps the rest of the view, the user and the action', () => {
+    const user = '019aaaaa-0000-7000-8000-000000000000'
+    expect(redactUrl('/manage/users?search=anna%40example.com&status=locked&claimType=partner_no&claimMode=equals&claimValue=00892&sort=email&page=2')).toBe(
+      '/manage/users?search=REDACTED&status=locked&claimType=partner_no&claimMode=equals&claimValue=REDACTED&sort=email&page=2',
+    )
+    expect(redactUrl(`/manage/users/${user}/lock?search=Schmidt&claimType=partner_no&claimMode=equals&claimValue=00892`)).toBe(
+      `/manage/users/${user}/lock?search=REDACTED&claimType=partner_no&claimMode=equals&claimValue=REDACTED`,
+    )
+    // The admin API, which the pages call: the value of a claim follows its type in one parameter.
+    expect(redactUrl('/admin/users?page=1&limit=10&sort=name&order=asc&search=Schmidt&claim=partner_no%3A00892')).toBe('/admin/users?page=1&limit=10&sort=name&order=asc&search=REDACTED&claim=REDACTED')
+    expect(redactUrl('/admin/users?claimSet=partner_no&claimNotSet=team_code&status=active')).toBe('/admin/users?claimSet=partner_no&claimNotSet=team_code&status=active')
+  })
+
   it('leaves an address without a query, or without anything secret, as it is', () => {
     expect(redactUrl('/health')).toBe('/health')
     expect(redactUrl('/auth?client_id=web&scope=openid')).toBe('/auth?client_id=web&scope=openid')

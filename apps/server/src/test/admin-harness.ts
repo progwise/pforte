@@ -34,6 +34,8 @@ export const createAdminHarness = async ({
   issuer = ISSUER,
   /** Whether there are account pages; without them the mail about a new passkey has no link. */
   accountPages = true,
+  /** Where the request log goes, for a test that reads it. Without it nothing is logged. */
+  logStream = undefined as { write(message: string): void } | undefined,
 } = {}) => {
   const database = await createTestDatabase()
   await seed(database.db)
@@ -68,6 +70,7 @@ export const createAdminHarness = async ({
   const app = buildApp({
     ui,
     issuer,
+    logStream,
     passkeys,
     pictures: { db: database.db },
     getDatabaseTime: () => getDatabaseTime(database.db),

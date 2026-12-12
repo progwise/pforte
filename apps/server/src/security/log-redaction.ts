@@ -5,8 +5,13 @@ import { PICTURES_PATH } from '../pictures/address.js'
  * Query parameters whose values are secret or personal: the one-time token of an activation link, an
  * e-mail address, a hint that holds one, a signed token, a code. They are in the address of a request, so
  * they would end up in the access log of pforte and of anything that collects its logs.
+ *
+ * Also what somebody looked for in the list of users: the search, which is a name or an e-mail address, and the value
+ * of a claim (`claimValue` in the administration, `claim` in the admin API, where the value follows the claim type).
+ * The pages of a user carry the list along in their address, so without this the log would put what was searched for
+ * beside the user who was opened and what was done to them.
  */
-const SENSITIVE_PARAMETERS = ['token', 'email', 'login_hint', 'id_token_hint', 'code', 'client_secret', 'password', 'access_token', 'refresh_token']
+const SENSITIVE_PARAMETERS = ['token', 'email', 'login_hint', 'id_token_hint', 'code', 'client_secret', 'password', 'access_token', 'refresh_token', 'search', 'claimValue', 'claim']
 
 /**
  * The path of a request without what is secret in it: the random part of the address of a picture. A picture is

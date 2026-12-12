@@ -28,6 +28,11 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
     `claimNotSet=<type>` find who has or lacks a claim. With `page` (and `sort`, `order`) the answer is a numbered
     page of the sorted list with `total`, the number of users the filters match. Paging with `cursor` is as it was,
     and is still the way to read everybody; the two cannot be combined.
+  - **The request log no longer shows what was searched for.** The values of `search`, of `claimValue` and of the
+    admin API's `claim` appear as `REDACTED`, in the addresses of the administration and of the admin API alike: the
+    pages of a user now carry the list in their address, and a name, an e-mail address or a claim value would
+    otherwise stand in the log beside the user who was opened ([logs](docs/security.md#logs)). If you search your
+    logs for such a value, it is not there any more.
   - **Nothing needs doing.** For an installation with a `locales` folder: the texts `manage.users.search`,
     `manage.users.claimAny`, `manage.users.claimValue` and `manage.users.find` changed, `manage.users.more` is not
     shown any more (a file that replaces it still loads), and new are `manage.users.searchLabel`,
