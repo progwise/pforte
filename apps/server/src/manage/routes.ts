@@ -13,10 +13,17 @@ import { registerAudit } from './audit.js'
 import { registerClaimTypes } from './claim-types.js'
 import { registerClients } from './clients.js'
 import { registerImport } from './import.js'
+import { createListScript } from './list-script.js'
 import { registerUsers } from './users.js'
 
 const LOGIN_COOKIE = 'pforte_manage_login'
 const MAX_SESSION_SECONDS = 8 * 60 * 60
+
+/**
+ * Serves the script of the list of users. Apart from the pages, which are never cached: the file under this address
+ * never changes.
+ */
+export const manageScriptRoutes = (dependencies: Pick<ManageDependencies, 'issuer' | 'ui'>) => createListScript(dependencies).routes
 
 /**
  * The administration UI: server-rendered pages under `/manage` for the people who run pforte. A person signs in

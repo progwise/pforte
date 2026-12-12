@@ -1,12 +1,11 @@
-import { createHash } from 'node:crypto'
-import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Ui } from '../ui/index.js'
 import { escapeHtml } from '../ui/pages.js'
+import { servedScript } from '../ui/script.js'
 import type { PasskeyCreationOptions, PasskeyRequestOptions } from './ceremonies.js'
 
 /**
- * The one script pforte's pages have: the browser half of a passkey. WebAuthn can only be reached from script,
- * so this is it, and it does nothing else.
+ * The script of the pages that deal with passkeys: the browser half of a passkey. WebAuthn can only be reached from
+ * script, so this is it, and it does nothing else.
  *
  * It talks to nobody. What the device is to be asked comes with the page, in an attribute of the form; the answer
  * goes into a hidden field of that form, and the form is sent as any other. So the page needs no permission to
@@ -187,39 +186,17 @@ const SOURCE = String.raw`(function () {
 `
 
 /**
- * Serves the script and names it to the pages that need it. Its address contains a hash of its content, so the
- * answer for an address never changes, and the policy of a page that runs it allows that one address and no other.
+ * Serves the script and names it to the pages that need it: one file under an address of its own, which the policy
+ * of these pages allows and no other (see `servedScript`).
  */
-export const createPasskeyScript = ({ issuer, ui }: { issuer: string; ui: Pick<Ui, 'pages'> }) => {
-  const path = `/assets/passkey-${createHash('sha256').update(SOURCE).digest('hex').slice(0, 16)}.js`
-  const policy = `${ui.pages.contentSecurityPolicy}; script-src ${new URL(issuer).origin}${path}`
-
-  return {
-    path,
-    source: SOURCE,
-    /** The policy of a page that runs the script: the one of every page, and this one file. */
-    policy,
-    /** Makes this answer a page that may run the script. Every other page keeps the policy without any script. */
-    allow: (reply: FastifyReply) => reply.header('Content-Security-Policy', policy),
-    /** The element that loads it, for the end of such a page. */
-    tag: `<script src="${path}" defer></script>`,
-    /** The form attributes the script looks for when a passkey is to be created. */
-    createAttributes: (options: PasskeyCreationOptions) => `data-passkey="create" data-options="${escapeHtml(JSON.stringify(options))}"`,
-    /** The form attributes the script looks for when somebody is to sign in with a passkey. The form starts hidden. */
-    requestAttributes: (options: PasskeyRequestOptions) => `data-passkey="get" data-options="${escapeHtml(JSON.stringify(options))}" hidden`,
-    /** A field of a form that says `1` when the device can make a passkey, and nothing without the script. */
-    capableField: '<input type="hidden" name="passkeys" value="" data-passkey-capable>',
-    routes: async (app: FastifyInstance) => {
-      app.get(path, async (_request, reply) =>
-        reply
-          .header('Cache-Control', 'public, max-age=31536000, immutable')
-          .header('X-Content-Type-Options', 'nosniff')
-          .header('Cross-Origin-Resource-Policy', 'same-origin')
-          .type('text/javascript; charset=utf-8')
-          .send(SOURCE),
-      )
-    },
-  }
-}
+export const createPasskeyScript = ({ issuer, ui }: { issuer: string; ui: Pick<Ui, 'pages'> }) => ({
+  ...servedScript({ name: 'passkey', source: SOURCE, issuer, ui }),
+  /** The form attributes the script looks for when a passkey is to be created. */
+  createAttributes: (options: PasskeyCreationOptions) => `data-passkey="create" data-options="${escapeHtml(JSON.stringify(options))}"`,
+  /** The form attributes the script looks for when somebody is to sign in with a passkey. The form starts hidden. */
+  requestAttributes: (options: PasskeyRequestOptions) => `data-passkey="get" data-options="${escapeHtml(JSON.stringify(options))}" hidden`,
+  /** A field of a form that says `1` when the device can make a passkey, and nothing without the script. */
+  capableField: '<input type="hidden" name="passkeys" value="" data-passkey-capable>',
+})
 
 export type PasskeyScript = ReturnType<typeof createPasskeyScript>

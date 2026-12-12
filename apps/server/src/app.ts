@@ -11,7 +11,7 @@ import { brandRoutes } from './ui/brand-routes.js'
 import { createColorScheme } from './ui/color-scheme.js'
 import type { Ui } from './ui/index.js'
 import type { ManageDependencies } from './manage/context.js'
-import { manageRoutes } from './manage/routes.js'
+import { manageRoutes, manageScriptRoutes } from './manage/routes.js'
 import { oidcRoutes } from './oidc/routes.js'
 import { pictureRoutes } from './pictures/routes.js'
 import type { Passkeys } from './passkeys/index.js'
@@ -106,6 +106,7 @@ export const buildApp = ({ getDatabaseTime, oidc, admin, account, accountArea, m
     void app.register(accountAreaRoutes(accountArea))
   }
   if (manage) {
+    void app.register(manageScriptRoutes(manage))
     void app.register(manageRoutes(manage))
   }
   if (admin) {

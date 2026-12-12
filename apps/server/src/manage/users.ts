@@ -6,11 +6,10 @@ import { MANAGE_PATH } from './constants.js'
 import type { ManageContext, ManageSession } from './context.js'
 import { badge, checkbox, field, link, select, textarea } from './html.js'
 import { actionButtons, registerUserActions, userPanels } from './user-actions.js'
+import { backToList, cameFromView, type STATUSES, withList } from './user-list-view.js'
+import { registerUsersList } from './users-list.js'
 
 const BASE = `${MANAGE_PATH}/users`
-const STATUSES = ['created', 'active', 'locked', 'deactivated'] as const
-/** What a search may be long: more is not a name, an e-mail address or a claim value. */
-const MAX_SEARCH = 200
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface ApiUser {
@@ -168,7 +167,7 @@ export const registerUsers = (app: FastifyInstance, ctx: ManageContext) => {
           session,
           'users',
           t('manage.notFound.title'),
-          `<h1>${escapeHtml(t('manage.notFound.title'))}</h1>\n<p>${escapeHtml(t('manage.notFound.text'))}</p>\n<p>${link(BASE, t('manage.user.back'), 'button')}</p>`,
+          `<h1>${escapeHtml(t('manage.notFound.title'))}</h1>\n<p>${escapeHtml(t('manage.notFound.text'))}</p>\n<p>${link(backToList(request.query), t('manage.user.back'), 'button')}</p>`,
         ),
       )
   }
@@ -189,75 +188,7 @@ export const registerUsers = (app: FastifyInstance, ctx: ManageContext) => {
 
   const statusBadge = (t: ReturnType<typeof viewFor>['t'], status: ApiUser['status']) => badge(status, t(`manage.status.${status}`))
 
-  // --- The list: search and filters, as a form that is a link
-
-  app.get<{ Querystring: Record<string, string | undefined> }>(BASE, async (request, reply) => {
-    const session = requireSession(request, reply)
-    if (!session) return reply
-    const { t, language } = viewFor(request, session)
-    const q = request.query
-    const filters = {
-      search: (q.search ?? '').trim().slice(0, MAX_SEARCH),
-      claimType: q.claimType ?? '',
-      claimValue: (q.claimValue ?? '').trim().slice(0, MAX_SEARCH),
-      status: (STATUSES as readonly string[]).includes(q.status ?? '') ? (q.status as string) : '',
-    }
-
-    const params = new URLSearchParams({ limit: '25' })
-    if (filters.search) params.set('search', filters.search)
-    if (filters.claimType && filters.claimValue) params.set('claim', `${filters.claimType}:${filters.claimValue}`)
-    if (filters.status) params.set('status', filters.status)
-    if (q.cursor && UUID.test(q.cursor)) params.set('cursor', q.cursor)
-
-    const [list, types] = await Promise.all([api(request, session, { method: 'GET', url: `/users?${params}` }), api(request, session, { method: 'GET', url: '/claim-types' })])
-    if (list.statusCode === 401 || types.statusCode === 401) return sessionEnded(reply)
-    if (list.statusCode !== 200) return failed(request, reply, session, list)
-    const { items, nextCursor } = list.json() as { items: ApiUser[]; nextCursor?: string }
-    const claimTypes = types.statusCode === 200 ? (types.json().items as ClaimType[]) : []
-
-    const keep = Object.entries(filters).filter(([, value]) => value)
-    const next = nextCursor ? `${BASE}?${new URLSearchParams([...keep, ['cursor', nextCursor]])}` : undefined
-    const filtering = keep.length > 0
-
-    const form = `<form class="fields" method="get" action="${BASE}">
-${field({ id: 'search', type: 'search', label: t('manage.users.search'), value: filters.search, maxLength: MAX_SEARCH })}
-${select({ id: 'status', label: t('manage.users.status'), value: filters.status, choices: [{ value: '', label: t('manage.users.statusAny') }, ...STATUSES.map((status) => ({ value: status, label: t(`manage.status.${status}`) }))] })}
-${
-  claimTypes.length
-    ? `${select({ id: 'claimType', label: t('manage.users.claimType'), value: filters.claimType, choices: [{ value: '', label: t('manage.users.claimAny') }, ...claimTypes.map((type) => ({ value: type.key, label: type.key }))] })}
-${field({ id: 'claimValue', label: t('manage.users.claimValue'), value: filters.claimValue, maxLength: MAX_SEARCH })}`
-    : ''
-}
-<div class="submit"><button type="submit">${escapeHtml(t('manage.users.find'))}</button> ${filtering ? link(BASE, t('manage.users.reset'), 'button secondary') : ''}</div>
-</form>`
-
-    const rows = items
-      .map(
-        (user) => `<tr>
-<td>${link(`${BASE}/${user.id}`, fullName(user) || user.email)}${user.isAdmin ? ` ${badge('admin', t('manage.badge.admin'))}` : ''}</td>
-<td>${escapeHtml(user.email)}</td>
-<td>${statusBadge(t, user.status)}</td>
-<td>${user.lastLoginAt ? escapeHtml(formatTime(user.lastLoginAt, language)) : `<span class="muted">${escapeHtml(t('manage.never'))}</span>`}</td>
-</tr>`,
-      )
-      .join('\n')
-
-    const content = `<h1>${escapeHtml(t('manage.users.title'))}</h1>
-<div class="panel">${form}</div>
-<div class="actions">${link(`${BASE}/new`, t('manage.users.new'), 'button')}</div>
-${
-  items.length
-    ? `<div class="scroll"><table class="list">
-<thead><tr><th>${escapeHtml(t('manage.users.name'))}</th><th>${escapeHtml(t('manage.users.email'))}</th><th>${escapeHtml(t('manage.users.status'))}</th><th>${escapeHtml(t('manage.users.lastSignIn'))}</th></tr></thead>
-<tbody>
-${rows}
-</tbody></table></div>`
-    : `<p class="muted">${escapeHtml(t('manage.users.none'))}</p>`
-}
-${next ? `<div class="actions">${link(next, t('manage.users.more'), 'button secondary')}</div>` : ''}`
-
-    return reply.type('text/html').send(page(request, reply, session, 'users', t('manage.users.title'), content))
-  })
+  registerUsersList(app, ctx)
 
   // --- The form of a user: profile and claims, saved together
 
@@ -328,8 +259,8 @@ ${shown.map(([key, value]) => `<input type="hidden" name="was_${escapeHtml(key)}
    */
   const userForm = (
     t: ReturnType<typeof viewFor>['t'],
-    options: { action: string; submit: string; creating?: boolean; profile: ProfileForm; claims: ClaimsForm; claimTypes: ClaimType[]; errors?: FormErrors; focus?: string },
-  ) => `<div class="panel"><form class="parts" method="post" action="${options.action}">
+    options: { action: string; /** Where "Cancel" leads: the list as it was left. */ back: string; submit: string; creating?: boolean; profile: ProfileForm; claims: ClaimsForm; claimTypes: ClaimType[]; errors?: FormErrors; focus?: string },
+  ) => `<div class="panel"><form class="parts" method="post" action="${escapeHtml(options.action)}">
 <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">${escapeHtml(options.submit)}</button>
 <section>
 <h2>${escapeHtml(t('manage.user.profile'))}</h2>
@@ -338,7 +269,7 @@ ${profileFields(t, options.profile, options.errors?.profile ?? {}, options.creat
 </div>
 </section>
 ${claimsSection(t, options.claimTypes, options.claims, options.errors?.claims ?? new Map(), options.focus)}
-<div class="submit"><button type="submit">${escapeHtml(options.submit)}</button> ${link(BASE, t('manage.cancel'), 'button secondary')}</div>
+<div class="submit"><button type="submit">${escapeHtml(options.submit)}</button> ${link(options.back, t('manage.cancel'), 'button secondary')}</div>
 </form></div>`
 
   /** What a form that was refused says above itself, and the status it is answered with. */
@@ -366,9 +297,10 @@ ${claimsSection(t, options.claimTypes, options.claims, options.errors?.claims ??
     if (types.statusCode === 401) return sessionEnded(reply)
     const claimTypes = types.statusCode === 200 ? (types.json().items as ClaimType[]) : []
 
+    const back = backToList(request.query)
     const content = `<h1>${escapeHtml(t('manage.create.title'))}</h1>
-<p>${link(BASE, `← ${t('manage.user.back')}`)}</p>
-${userForm(t, { action: BASE, submit: t('manage.create.submit'), creating: true, ...form, claimTypes, errors: extra.errors, focus: extra.focus })}`
+<p>${link(back, `← ${t(cameFromView(request.query) ? 'manage.user.backToList' : 'manage.user.back')}`)}</p>
+${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.create.submit'), creating: true, ...form, claimTypes, errors: extra.errors, focus: extra.focus })}`
     const html = page(request, reply, session, 'users', t('manage.create.title'), content)
     return reply.code(extra.status ?? 200).type('text/html').send(extra.error ? withFlash(html, extra.error) : html)
   }
@@ -406,7 +338,7 @@ ${userForm(t, { action: BASE, submit: t('manage.create.submit'), creating: true,
     if (response.statusCode === 401) return sessionEnded(reply)
     if (response.statusCode === 201) {
       const user = response.json() as ApiUser
-      return redirectWith(reply, `${BASE}/${user.id}`, { kind: 'ok', key: 'manage.create.created', values: { name: fullName(user) || user.email } })
+      return redirectWith(reply, withList(`${BASE}/${user.id}`, request.query), { kind: 'ok', key: 'manage.create.created', values: { name: fullName(user) || user.email } })
     }
 
     const body = response.json()
@@ -437,7 +369,7 @@ ${userForm(t, { action: BASE, submit: t('manage.create.submit'), creating: true,
 <dt>${escapeHtml(t('manage.fact.phone'))}</dt><dd>${user.phone ? escapeHtml(t(user.phoneVerifiedAt ? 'manage.yes' : 'manage.no')) : escapeHtml(t('manage.none'))}</dd>
 ${user.phoneSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.phoneOwn'))}</dt><dd>${escapeHtml(formatTime(user.phoneSetByUserAt, language))}<br><span class="muted">${escapeHtml(t('manage.fact.phoneOwnNote'))}</span></dd>
 ` : ''}${user.picture ? `<dt>${escapeHtml(t('manage.fact.picture'))}</dt><dd><img class="avatar" src="${escapeHtml(user.picture)}" alt="${escapeHtml(t('manage.picture.alt', { name: fullName(user) || user.email }))}" width="96" height="96"><span class="muted">${escapeHtml(t('manage.picture.note'))}</span>
-<form class="below" method="post" action="${BASE}/${user.id}/picture/remove"><button type="submit" class="secondary">${escapeHtml(t('manage.picture.remove'))}</button></form></dd>
+<form class="below" method="post" action="${escapeHtml(withList(`${BASE}/${user.id}/picture/remove`, request.query))}"><button type="submit" class="secondary">${escapeHtml(t('manage.picture.remove'))}</button></form></dd>
 ` : ''}</dl>`
 
     // The form opens with the claims the person has, and remembers them. One that came back from the browser says
@@ -446,14 +378,16 @@ ${user.phoneSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.phoneOwn'))}</dt><dd>
     const now = Object.entries(held).map(([key, values]) => [key, values.join('\n')] as const)
     const claimsForm: ClaimsForm = extra.claims ?? { fields: new Map(now), shown: new Map(now) }
 
-    const content = `<p>${link(BASE, `← ${t('manage.user.back')}`)}</p>
+    // The way back leads to the list as it was left, at the row of this user: every page of the user carries the view along.
+    const back = backToList(request.query, user.id)
+    const content = `<p>${link(back, `← ${t(cameFromView(request.query) ? 'manage.user.backToList' : 'manage.user.back')}`)}</p>
 <h1>${escapeHtml(fullName(user) || user.email)}</h1>
 <div class="panel">${facts}</div>
 
 <h2>${escapeHtml(t('manage.actions.title'))}</h2>
-${actionButtons(user, t)}
+${actionButtons(user, t, request.query)}
 
-${userForm(t, { action: `${BASE}/${user.id}`, submit: t('manage.user.save'), profile: extra.profile ?? profileOf(user), claims: claimsForm, claimTypes, errors: extra.errors, focus: extra.focus })}
+${userForm(t, { action: withList(`${BASE}/${user.id}`, request.query), back, submit: t('manage.user.save'), profile: extra.profile ?? profileOf(user), claims: claimsForm, claimTypes, errors: extra.errors, focus: extra.focus })}
 
 ${await userPanels(ctx, request, session, user)}`
 
@@ -517,7 +451,7 @@ ${await userPanels(ctx, request, session, user)}`
       })
       return redirectWith(
         reply,
-        `${BASE}/${user.id}`,
+        withList(`${BASE}/${user.id}`, request.query),
         saved.updatedAt === user.updatedAt && !claimsChanged ? { kind: 'ok', key: 'manage.user.unchanged' } : { kind: 'ok', key: 'manage.user.saved', values: { name: fullName(saved) || saved.email } },
       )
     }

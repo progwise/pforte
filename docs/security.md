@@ -18,8 +18,8 @@ Every response, from the pages to the admin API and the OpenID endpoints, carrie
 
 The pages with forms add a strict **Content-Security-Policy**: no scripts at all, styles only from the one stylesheet in
 the page, fonts and the logo only from pforte itself, no framing, no `<base>`. They also send `Cache-Control: no-store`.
-The pages that deal with passkeys are the exception to "no scripts": their policy allows [one script](#the-one-script),
-by its exact address.
+Two kinds of page are the exception to "no scripts": the pages that deal with passkeys, and the list of users in the
+administration. The policy of each allows [one script](#scripts), by its exact address.
 
 Two headers are left out on purpose:
 
@@ -215,30 +215,48 @@ password and code ([passkeys](passkeys.md)). What pforte insists on, when one is
 
 The library that checks the answers is `@simplewebauthn/server`.
 
-## The one script
+## Scripts
 
-pforte's pages run no script, with one exception. WebAuthn, the browser interface behind passkeys, can only be reached
-from script, so the pages that deal with passkeys load one file: the login page (the passkey button and the autofill of
-the e-mail field), the code page and the activation page (where it only finds out whether the device can make a
-passkey), the offer of a passkey, and the page of the account pages that adds one.
+pforte's pages run no script, with two exceptions. Each is one file, and only the pages it is for may run it.
 
-- **One file, served by pforte**, under an address that contains a hash of its content. No inline script, no other
-  origin, no dependency and no build step: the text in `apps/server/src/passkeys/script.ts` is what the browser gets.
-- **The policy allows that address and nothing else**: `script-src` names the one file. A script that got into the page
-  some other way does not run, nor does any other file of pforte loaded as a script. Pages that need no passkey keep
-  the policy without any script.
-- **It makes no requests.** What the device is to be asked comes with the page; the device's answer goes into a hidden
-  field of a form that is sent like any other. So the policy has no `connect-src`, there is no endpoint that answers
-  JSON to a page, and the check that [forms come from pforte's own pages](#forms-only-from-pfortes-own-pages) covers
-  this form too.
-- **It decides nothing.** It asks the device what the page tells it to ask and hands back what the device said. What a
-  sign-in is worth, who a passkey is for and whether an answer holds is decided by pforte, from the answer.
-- **Every page works without it.** With the script blocked, or in a browser without passkeys, the login page is the one
-  for password and code (the passkey button is hidden until the script shows it), no passkey is offered after a code or
-  an activation, and the page that adds one keeps its button disabled and says that this browser cannot create a passkey.
+- **The script for passkeys.** WebAuthn, the browser interface behind passkeys, can only be reached from script, so
+  the pages that deal with passkeys load one file: the login page (the passkey button and the autofill of the e-mail
+  field), the code page and the activation page (where it only finds out whether the device can make a passkey), the
+  offer of a passkey, and the page of the account pages that adds one.
+- **The script of the list of users.** The [list of users](administration.md#users) in the administration loads
+  another file, which spares clicks: a filter applies when it is chosen and not only when the form is sent, the cursor
+  is back in its field when the page comes back with the result, and the list stands where it stood when somebody
+  comes back from a user. The server filters, sorts and pages the list, from the address of the page; the script
+  sends the forms of the page as a click would. No other page of the administration runs a script.
 
-Two kinds of test hold this: the server is driven with a device in software (right and wrong answers), and Chrome with
-its virtual authenticator runs the script itself, including an attempt to run a second script, which the policy stops.
+What holds for both:
+
+- **One file each, served by pforte**, under an address that contains a hash of its content. No inline script, no other
+  origin, no dependency and no build step: the text in `apps/server/src/passkeys/script.ts` and in
+  `apps/server/src/manage/list-script.ts` is what the browser gets.
+- **The policy allows that address and nothing else**: `script-src` names the one file of the page. A script that got
+  into the page some other way does not run, nor does any other file of pforte loaded as a script, the other of the
+  two among them. Pages that need neither keep the policy without any script.
+- **They make no requests.** What the device is to be asked comes with the page; the device's answer goes into a hidden
+  field of a form that is sent like any other. The script of the list sends the forms of the list, which only read. So
+  the policy has no `connect-src`, there is no endpoint that answers JSON to a page, and the check that
+  [forms come from pforte's own pages](#forms-only-from-pfortes-own-pages) covers these forms too.
+- **They decide nothing.** The script for passkeys asks the device what the page tells it to ask and hands back what
+  the device said. What a sign-in is worth, who a passkey is for and whether an answer holds is decided by pforte, from
+  the answer. What the list shows is decided by pforte, from the address of the page and with the rights of the
+  administrator who asks.
+- **They keep next to nothing.** The script for passkeys keeps nothing. The script of the list remembers, from one page
+  to the next, the field the cursor was in, or which user was opened and where the list stood: in the tab
+  (`sessionStorage`), read once and deleted, and never a name, a search or a token.
+- **Every page works without them.** With the script blocked, or in a browser without passkeys, the login page is the
+  one for password and code (the passkey button is hidden until the script shows it), no passkey is offered after a
+  code or an activation, and the page that adds one keeps its button disabled and says that this browser cannot create
+  a passkey. The list of users is filtered with the Enter key or the magnifier and paged with the buttons beside the
+  choices, and the way back from a user leads to the row of that user.
+
+Two kinds of test hold this: the server is driven with a device in software (right and wrong answers) and asked for
+its pages, and Chrome runs the scripts themselves, with its virtual authenticator for passkeys, with and without
+script for the list, and including an attempt to run another script, which the policy stops.
 
 ## Weak secrets stop a production start
 

@@ -393,6 +393,44 @@ dl.facts dd { margin: 0; }
 @media (max-width: 40rem) { dl.facts { grid-template-columns: 1fr; } dl.facts dt { margin-top: 0.5rem; } }
 form.below { margin-top: 1rem; }
 .avatar { display: block; width: 6rem; height: 6rem; margin-bottom: 0.4rem; border-radius: 50%; background: var(--background); }
+/* The list of users: the search and the filters, the table and the bar with the pages are one card. */
+.page > .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 1.25rem; }
+.page > .heading h1 { margin: 0; font-size: 1.7rem; }
+.results { background: var(--surface); border-radius: var(--radius); box-shadow: 0 1px 3px rgb(0 0 0 / 12%); overflow: hidden; }
+.results .filters { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0.6rem 0.75rem; padding: 0.85rem 1rem; }
+.results .filters input, .results .filters select { min-height: 2.5rem; margin: 0; padding: 0.4rem 0.7rem; }
+.results .filters .search { position: relative; grid-column: 1 / -1; }
+.results .filters .search input { padding-left: 2.7rem; }
+.results .filters .search button { position: absolute; inset: 0.2rem auto 0.2rem 0.2rem; width: 2.2rem; min-height: 0; padding: 0; background: transparent; color: var(--muted); }
+.results .filters .search button:hover { background: var(--background); color: var(--link); }
+.results .filters .claim { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 9rem) minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
+.results .filters :disabled { border-color: var(--border); background: var(--background); color: var(--muted); }
+/* The columns keep their width whatever the page holds and whatever it is sorted by. */
+table.users { width: 100%; min-width: 36rem; table-layout: fixed; border-collapse: collapse; }
+table.users col.user { width: 56%; }
+table.users col.status { width: 18%; }
+table.users col.last { width: 26%; }
+table.users th, table.users td { padding: 0.65rem 1rem; text-align: left; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+table.users th { background: var(--background); font: 600 0.85rem var(--font-heading); color: var(--muted); white-space: nowrap; }
+table.users th[aria-sort] { background: color-mix(in srgb, var(--link) 10%, var(--surface)); color: var(--link); }
+table.users th a { color: inherit; text-decoration: none; }
+table.users th a:hover { text-decoration: underline; }
+table.users th a[aria-current] { font-weight: 800; }
+table.users th .separator { margin: 0 0.5rem; color: var(--muted); }
+table.users td a { font-weight: 600; }
+table.users .email { display: block; color: var(--muted); font-size: 0.9rem; }
+table.users tbody tr:hover { background: color-mix(in srgb, var(--link) 4%, var(--surface)); }
+table.users td.empty { padding: 1.5rem 1rem; }
+nav.pagination { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 3rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+nav.pagination form, nav.pagination .range { display: flex; align-items: center; gap: 0.5rem; margin: 0; padding: 0.25rem 1rem; white-space: nowrap; }
+nav.pagination form:first-child { border-right: 1px solid var(--border); }
+nav.pagination .range { flex: 1; }
+nav.pagination label { display: flex; align-items: center; gap: 0.4rem; margin: 0; font: inherit; }
+nav.pagination select { width: auto; min-height: 2.25rem; padding: 0.2rem 0.3rem; border-color: transparent; background: transparent; }
+nav.pagination button { min-height: 2.25rem; padding: 0 0.7rem; font-size: 0.9rem; }
+nav.pagination .step { display: inline-flex; align-items: center; justify-content: center; width: 3rem; border-left: 1px solid var(--border); color: var(--link); font-size: 1.5rem; line-height: 1; text-decoration: none; }
+nav.pagination a.step:hover { background: var(--background); }
+nav.pagination span.step { background: var(--background); color: var(--muted); }
 
 /*
  * The bar is one line wherever the wide one does not fit one row: the logo and the sections as a menu that opens, with
@@ -434,6 +472,8 @@ details.menu { display: none; }
   table.stack td[data-label] { display: grid; grid-template-columns: 7rem 1fr; gap: 0 0.75rem; }
   table.stack td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 0.9rem; line-height: 1.65; }
   table.stack td:not([data-label]) { padding-top: 0.5rem; }
+  .page > .heading h1 { font-size: 1.45rem; }
+  .results .filters, .results .filters .claim { grid-template-columns: minmax(0, 1fr); }
 }
 `
 }
