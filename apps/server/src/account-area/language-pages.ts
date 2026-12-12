@@ -29,6 +29,11 @@ export const languageName = (code: string, shownIn: string) => {
  *
  * It needs a recent sign-in, as every change on these pages does. Offered are the languages this installation has
  * texts for; each is named in its own language, so that somebody who landed in a language they cannot read finds theirs.
+ *
+ * A person can have a language the installation has no texts for: a source named it, or its texts were taken away.
+ * It stays in the list, since it is what is stored, but the list says that it is not available and the page says what
+ * follows: pages and messages come in another language, and saving it as it is makes it the person's own all the
+ * same, which a sync then leaves alone.
  */
 export const registerLanguagePages = (app: FastifyInstance, ctx: AccountContext) => {
   const { db, ui, gate, viewFor, page, redirectWith, requireRecentSignIn } = ctx
@@ -40,13 +45,16 @@ export const registerLanguagePages = (app: FastifyInstance, ctx: AccountContext)
     const { t } = viewFor(request, user)
     // The language the person has is in the list also where the installation has no texts for it (any more).
     const choices = [...new Set([...offered(), user.language])]
+    const available = (code: string) => ui.i18n.languages.includes(code)
+    const label = (code: string) => (available(code) ? languageName(code, code) : t('account.language.unavailable', { language: languageName(code, code) }))
     const content = `<h1>${escapeHtml(t('account.language.title'))}</h1>
 <div class="panel">
 <p>${escapeHtml(t('account.language.help'))}</p>
-<form method="post" action="${LANGUAGE}">
+${available(user.language) ? '' : `<p class="error">${escapeHtml(t('account.language.unavailableNote', { language: languageName(user.language, user.language) }))}</p>
+`}<form method="post" action="${LANGUAGE}">
 <label for="language">${escapeHtml(t('account.language.label'))}</label>
 <select id="language" name="language">
-${choices.map((code) => `<option value="${escapeHtml(code)}" lang="${escapeHtml(code)}"${code === user.language ? ' selected' : ''}>${escapeHtml(languageName(code, code))}</option>`).join('\n')}
+${choices.map((code) => `<option value="${escapeHtml(code)}" lang="${escapeHtml(code)}"${code === user.language ? ' selected' : ''}>${escapeHtml(label(code))}</option>`).join('\n')}
 </select>
 <div class="actions">
 <button type="submit">${escapeHtml(t('account.language.save'))}</button>

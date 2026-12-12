@@ -74,12 +74,38 @@ describe.skipIf(!hasDatabase)('the language of a person', () => {
       expect(page).toContain('<a class="button secondary" href="/account">Cancel</a>')
     })
 
-    it('keeps a language in the list that the person has and the installation has no texts for', async () => {
+    it('keeps a language in the list that the person has and the installation has no texts for, and says what that means before it is saved', async () => {
       await h.database.pool.query(`update users set language = 'it' where email = $1`, [A.email])
+      const browser = await signedIn(A.email)
+      const page = plain((await browser.request('GET', PAGE)).body)
+
+      // Marked in the list, and the page says what follows: another language now, and no correction by a sync once it is saved.
+      expect(page).toContain('<option value="it" lang="it" selected>italiano (not available here)</option>')
+      expect(page.match(/<option /g)).toHaveLength(5)
+      expect(page.match(/not available here/g)).toHaveLength(1)
+      expect(page).toContain(
+        '<p class="error">Your language is italiano, and there are no texts in it here: pages and messages reach you in another language. Choose one of the others. If you save italiano, it counts as your own choice, and a later correction from the records of your organisation is no longer applied.</p>',
+      )
+      // The warning comes before the form that saves.
+      expect(page.indexOf('<p class="error">')).toBeLessThan(page.indexOf(`<form method="post" action="${PAGE}">`))
+
+      // Saved as it is, it is the person's, as the page said: a sync that names a language with texts is not followed.
+      expect((await choose(browser, 'it')).headers.location).toBe('/account')
+      expect((await userOf(A.email)).language_set_by_user_at).not.toBeNull()
+      expect((await h.api('PUT', `/users/by-email/${A.email}`, { body: { firstName: 'Anna', lastName: 'Schmidt', language: 'de' } })).json()).toMatchObject({ outcome: 'unchanged', user: { language: 'it' } })
+
+      // Somebody who chooses a language with texts gets no warning any more, and "it" is not offered again.
+      await choose(browser, 'de')
+      const after = plain((await browser.request('GET', PAGE)).body)
+      expect(after).not.toContain('class="error"')
+      expect(after).not.toContain('value="it"')
+    })
+
+    it('has no warning for a person whose language has texts', async () => {
       const page = plain((await (await signedIn(A.email)).request('GET', PAGE)).body)
 
-      expect(page).toContain('<option value="it" lang="it" selected>italiano</option>')
-      expect(page.match(/<option /g)).toHaveLength(5)
+      expect(page).not.toContain('class="error"')
+      expect(page).not.toContain('not available here')
     })
 
     it('is closed to somebody who is not signed in, and asks for a new sign-in when the last one is older than five minutes', async () => {

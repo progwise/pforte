@@ -29,8 +29,13 @@ page as on every other one.
 
 **A person chooses their language there.** Until they do, the language is the one your organisation stored for them,
 and for many that is the default nobody chose. *Change language* on the Overview lists the languages this installation
-has texts for, each in its own words, so that somebody who landed in a language they cannot read finds theirs. The
-choice is stored for the person and holds wherever their language does: on these pages, in the e-mails and SMS, and on
+has texts for, each in its own words, so that somebody who landed in a language they cannot read finds theirs. Only
+languages whose code is two or three letters can be chosen (`de`, `pt`), because that is what the admin API takes as the
+language of a user. A language you added with a region, such as `pt-BR.json`, reaches people through their browser and
+`ui_locales`, but is not in the list; add it as `pt.json` if people should be able to choose it. The language a person
+has is always in the list. If the installation has no texts for it, the list marks it as not available, and the page
+says what that means: pages and messages come in another language, and saving it as it is still makes it the person's
+own. The choice is stored for the person and holds wherever their language does: on these pages, in the e-mails and SMS, and on
 the sign-in pages where the application asks for no other
 ([which language is used](branding-and-languages.md#which-language-is-used)). From then on the language is theirs:
 

@@ -157,6 +157,8 @@ export const de: Catalog = {
   'account.language.save': 'Sprache speichern',
   'account.language.saved': 'Ihre Sprache wurde gespeichert.',
   'account.language.invalid': 'Wählen Sie eine der Sprachen aus der Liste.',
+  'account.language.unavailable': '{language} (hier nicht verfügbar)',
+  'account.language.unavailableNote': 'Ihre Sprache ist {language}, und dafür gibt es hier keine Texte: Seiten und Nachrichten erreichen Sie in einer anderen Sprache. Wählen Sie eine der anderen. Wenn Sie {language} speichern, gilt das als Ihre eigene Wahl, und eine spätere Korrektur aus den Daten Ihrer Organisation wird nicht mehr übernommen.',
   'account.phone.send': 'Mit einem Code per SMS bestätigen',
   'account.phone.introSend': 'Um {to} zu bestätigen, senden wir einen 6-stelligen Code per SMS dorthin. Sobald Sie ihn eingegeben haben, kommen Ihre Anmeldecodes per SMS.',
   'account.phone.intro': 'Geben Sie den 6-stelligen Code aus der SMS ein. Sobald die Nummer bestätigt ist, kommen Ihre Anmeldecodes per SMS.',

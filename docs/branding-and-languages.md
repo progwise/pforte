@@ -210,6 +210,9 @@ A file is named after the language, `de.json` or `pt-BR.json`, and holds the tex
 - A text you leave out stays as built in. For a **new language** every text you leave out appears in English,
   and pforte writes a warning at startup saying how many are missing.
 - A new language works for the pages, e-mails and SMS at once, and for every user whose `language` is that code.
+  The `language` of a user is a code of two or three letters. So a file with a region, such as `pt-BR.json`, reaches
+  people through `ui_locales` and their browser, but cannot be stored for a user and is not among the languages a person
+  can choose on [the account pages](account.md). Name the file `pt.json` if it should be.
 
 ### Texts that state a time
 
