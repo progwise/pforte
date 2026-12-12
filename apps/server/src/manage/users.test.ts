@@ -8,9 +8,11 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
   let h: AdminHarness
   let browser: Browser
   let adminId: string
+  /** The lines of the request log, for the test that reads them. */
+  const log: string[] = []
 
   beforeAll(async () => {
-    h = await createAdminHarness()
+    h = await createAdminHarness({ logStream: { write: (line) => void log.push(line) } })
     await h.database.pool.query(`insert into claim_types (key, description, value_pattern, multi_valued) values ('team_code', 'The team', '^[A-Z]{3}$', false) on conflict do nothing`)
     h.notifier.smsAvailable = false
   })
@@ -618,6 +620,30 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       const created = await post(`/manage/users?${LIST}`, { firstName: 'Neo', lastName: 'Listed', email: 'new.listed@example.com', language: 'en' })
       expect(created.statusCode).toBe(303)
       expect(created.headers.location).toBe(`/manage/users/${await userId('new.listed@example.com')}?${LIST}`)
+    })
+
+    it('keeps what was searched for out of the request log, on the pages of a person and in the calls of the API behind them', async () => {
+      const ben = await userId('ben.keller@example.com')
+      const view = 'search=ben.keller%40example.com&claimType=team_code&claimMode=equals&claimValue=MUC&sort=email'
+      log.length = 0
+
+      await get(`/manage/users?${view}`)
+      await get(`/manage/users/${ben}/lock?${view}`)
+      expect((await post(`/manage/users/${ben}/lock?${view}`, {})).statusCode).toBe(303)
+
+      // The log still says which page was asked for, for whom and what was done, and how the list was narrowed: not by what.
+      const requests = log.flatMap((line) => {
+        const entry = JSON.parse(line) as { req?: { method: string; url: string } }
+        return entry.req ? [`${entry.req.method} ${entry.req.url}`] : []
+      })
+      const hidden = 'search=REDACTED&claimType=team_code&claimMode=equals&claimValue=REDACTED&sort=email'
+      expect(requests).toContain(`GET /manage/users?${hidden}`)
+      expect(requests).toContain(`GET /manage/users/${ben}/lock?${hidden}`)
+      expect(requests).toContain(`POST /manage/users/${ben}/lock?${hidden}`)
+      expect(requests).toContain(`POST /admin/users/${ben}/lock`)
+      expect(requests).toContain('GET /admin/users?page=1&limit=10&sort=email&order=asc&search=REDACTED&claim=REDACTED')
+      expect(log.join('')).not.toContain('ben.keller')
+      expect(log.join('')).not.toContain('MUC')
     })
 
     it('leads nowhere but to the list, whatever the address of the page says', async () => {
