@@ -24,14 +24,16 @@ and each is described below:
 - **An address of the list of users that somebody kept still opens**, but a `cursor` in it is ignored: the list has
   numbered pages now, and starts with ten users sorted by name where it showed 25 in the order they were created.
 
-These show without your doing: the list of users in the administration has a search field, filters, headings that
-sort and a bar with pages; the form of a user saves profile and claims with one button beside its heading, also for a
-new user, and has a row with a tick box for every claim type; the page of a locked user says who locked them; and the overview of the account pages has *Change language*. The admin API has
-three new fields on a user (`lockedAt`, `lockedBy`, `languageSetByUserAt`), new parameters on `GET /admin/users`
-(`claimSet`, `claimNotSet`, and `page` with `sort` and `order`, whose answer has `total`), an optional `claims` on
-`POST /admin/users` and `PATCH /admin/users/{id}`, and an optional `ifOwnLockAt` on `POST /admin/users/{id}/unlock`.
-A sync that unlocks the people it locked can now tell its own locks from an administrator's, and should. There are new
-and changed texts for an installation with a `locales` folder; the entries below name them.
+These show without your doing: the list of users in the administration has a search field, filters, headings that sort
+and a bar with pages; the form of a user saves profile and claims with one button beside its heading, also for a new
+user, and has a row with a tick box for every claim type; the forms of clients and claim types have their buttons
+beside their headings too; the page of a locked user says who locked them; and the overview of the account pages has
+*Change language*. The admin API has three new fields on a user (`lockedAt`, `lockedBy`, `languageSetByUserAt`), new
+parameters on `GET /admin/users` (`claimSet`, `claimNotSet`, and `page` with `sort` and `order`, whose answer has
+`total`), an optional `claims` on `POST /admin/users` and `PATCH /admin/users/{id}`, and an optional `ifOwnLockAt` on
+`POST /admin/users/{id}/unlock`. A sync that unlocks the people it locked can now tell its own locks from an
+administrator's, and should. There are new and changed texts for an installation with a `locales` folder; the entries
+below name them.
 
 ### Added
 
@@ -148,6 +150,13 @@ and changed texts for an installation with a `locales` folder; the entries below
     `manage.users.next`, `manage.users.show` and `manage.user.backToList`
     ([the administration](docs/administration.md#users), [#136](https://github.com/progwise/pforte/issues/136)).
 
+- **Administration: the forms of clients and claim types have their buttons beside their headings.** *Create client*
+  with *Cancel* is beside the heading of the form for a new client, *Create claim type* beside "New claim type", and
+  *Cancel* with *Save* beside the name of a claim type. On the page of a client, *Save* is beside "Settings" and *Save
+  claims* beside the claims the client receives: the two are still saved each by their own, and each button is in the
+  form it sends. None of these headings stays in sight while the page is scrolled; that is for the form of a user,
+  which is the long one. **Nothing needs doing** ([#142](https://github.com/progwise/pforte/issues/142)).
+
 ### Fixed
 
 - **Administration: a user's page no longer shows a person without claims when the claims could not be read.** When
@@ -156,6 +165,9 @@ and changed texts for an installation with a `locales` folder; the entries below
   that something went wrong. Saving the profile left the claims untouched. But while the claims could not be read,
   the page showed an empty field for every claim type, and "Save claims" on such a page removed the claims the
   person had.
+- **Administration: the page of a client no longer says that there are no claim types when they could not be read.**
+  It took a reading that failed for "none" and showed "No claim types exist yet." with nothing to tick. It now says
+  that something went wrong. Nothing was written by it.
 
 ## 0.4.0 (2026-12-10)
 

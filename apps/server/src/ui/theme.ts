@@ -338,19 +338,22 @@ a.button, .page button { display: inline-flex; align-items: center; justify-cont
 a.button.secondary, .page button.secondary { background: transparent; color: var(--link); box-shadow: inset 0 0 0 1px var(--input-border); margin-top: 0; }
 .page button.danger { background: var(--danger); color: var(--on-danger); }
 .page form.fields, .page div.fields { display: grid; gap: 0.25rem 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
-.page form.fields.stack { grid-template-columns: minmax(0, 40rem); }
+.page form.fields.stack, .page div.fields.stack { grid-template-columns: minmax(0, 40rem); }
 .page form.fields .submit { align-self: end; margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .page input:not([type="checkbox"]), .page select { min-height: 3rem; }
 .page small.muted { display: block; margin: -0.25rem 0 1rem; }
 .page form.fields > label, .page form.fields > div, .page div.fields > div { margin: 0; }
 .page form.fields input, .page form.fields select, .page div.fields input, .page div.fields select { margin-bottom: 0.75rem; }
-/* A form in parts: its heading with "Cancel" and the button that sends it, then each part with its heading and fields. */
-form.parts .form-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;
+/* The heading of a form with its buttons beside it: "Cancel" and the button that sends the form. It is the top of the panel its form is in. */
+.form-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;
   margin: -1rem -1.25rem 1rem; padding: 0.75rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
-form.parts .form-head h1, form.parts .form-head h2 { margin: 0; font: 600 1.35rem/1.3 var(--font-heading); }
-form.parts .form-head .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
-/* The heading stays in sight while its form is scrolled, where it fits one line and leaves room below it: not on a
-   phone, where it would take a third of what the keyboard leaves. What is scrolled to stops below it. */
+.form-head h1, .form-head h2 { margin: 0; font: 600 1.35rem/1.3 var(--font-heading); overflow-wrap: anywhere; }
+.form-head .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+/* A form below a list, such as the one for a new claim type, stands apart from it. */
+.scroll + .panel { margin-top: 1.5rem; }
+/* A form in parts, each with its heading and fields, is long: the form of a user has a row for every claim type. Its
+   heading stays in sight while it is scrolled, where it fits one line and leaves room below it: not on a phone, where
+   it would take a third of what the keyboard leaves. What is scrolled to stops below it. */
 @media (min-width: 40rem) and (min-height: 32rem) {
   form.parts .form-head { position: sticky; top: 0; z-index: 1; }
   html:has(form.parts .form-head) { scroll-padding-top: 5.5rem; }
@@ -480,7 +483,7 @@ details.menu { display: none; }
   .page { margin-top: 1rem; }
   .page > h1 { margin-bottom: 1rem; font-size: 1.45rem; }
   .panel { padding: 1rem; }
-  form.parts .form-head { margin-inline: -1rem; padding-inline: 1rem; }
+  .form-head { margin-inline: -1rem; padding-inline: 1rem; }
   /* The claims: the box and the name in one line, the field below them at the full width. */
   table.claims, table.claims tbody, table.claims td, table.claims tbody th { display: block; }
   table.claims thead { display: none; }
