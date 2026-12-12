@@ -8,6 +8,8 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+## 0.5.0 (2026-12-12)
+
 **Before you update:** back up the database. This release has two migrations (who locked a user, and the language a
 person chose); run them with `pforte migrate`, or let `MIGRATE_ON_START` do it. No setting is new or changed, and
 nothing is removed from the admin API or from what applications receive. These changes can affect what you already run,
