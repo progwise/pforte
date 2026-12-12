@@ -7220,7 +7220,31 @@
         "tags": [
           "Lifecycle"
         ],
-        "description": "For a locked user: they become active again, or created if they never set a password. For an active user, who is not locked, nothing changes except that the failed sign-in attempts held against their address are forgotten, so they can try again at once after too many mistakes.",
+        "description": "For a locked user: they become active again, or created if they never set a password. For an active user, who is not locked, nothing changes except that the failed sign-in attempts held against their address are forgotten, so they can try again at once after too many mistakes.\n\nThe body is optional. With `ifOwnLockAt`, the `lockedAt` of the user as the caller read it, the lock is lifted only if it is still that lock and the caller set it (`lockedBy` is the caller). Otherwise the answer is a 409 and nothing changes: the user was unlocked since, or locked again by somebody else, such as an administrator. This is how a sync unlocks what it locked itself and nothing else, also when the lock changes between its reading and its call.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "ifOwnLockAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "schema": {

@@ -17,6 +17,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { CodeLimitError, issueCode, withdrawCode } from '@progwise/pforte-db/codes'
+import { whileUserHeld } from '@progwise/pforte-db/users'
 import { maskPhone } from '../auth/channels.js'
 import type { SendPasswordResetCode } from '../auth/password-reset.js'
 import type { RateLimiter } from '../auth/rate-limiter.js'
@@ -115,16 +116,23 @@ export const lifecycleRoutes =
           description:
             'For a locked user: they become active again, or created if they never set a password. For an active user, who is not ' +
             'locked, nothing changes except that the failed sign-in attempts held against their address are forgotten, so they can ' +
-            'try again at once after too many mistakes.',
+            'try again at once after too many mistakes.\n\n' +
+            'The body is optional. With `ifOwnLockAt`, the `lockedAt` of the user as the caller read it, the lock is lifted only if ' +
+            'it is still that lock and the caller set it (`lockedBy` is the caller). Otherwise the answer is a 409 and nothing ' +
+            'changes: the user was unlocked since, or locked again by somebody else, such as an administrator. This is how a sync ' +
+            'unlocks what it locked itself and nothing else, also when the lock changes between its reading and its call.',
           params,
+          body: z.object({ ifOwnLockAt: z.iso.datetime().optional() }).nullish(),
           response: { 200: userSchema, ...ERROR_RESPONSES },
         },
       },
       async (request, reply) => {
         try {
-          const user = await db.transaction(async (tx) => {
+          const ifOwnLockAt = request.body?.ifOwnLockAt
+          // The row is held before it is read: a lock that is being set waits or is seen, so the condition holds for the lock that is lifted.
+          const user = await whileUserHeld(db, request.params.id, async (tx) => {
             const found = await findUserById(tx, request.params.id)
-            return found ? unlockUser(tx, requestContext(request), found) : undefined
+            return found ? unlockUser(tx, requestContext(request), found, { ownLockAt: ifOwnLockAt ? new Date(ifOwnLockAt) : undefined }) : undefined
           })
           if (!user) return noUser(reply)
           await limiter.forgetAddress(user.email)

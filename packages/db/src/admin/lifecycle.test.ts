@@ -149,6 +149,48 @@ describe.skipIf(!hasDatabase)('user lifecycle', () => {
       expect(unlocked).toMatchObject({ status: 'active', lockedAt: null, lockedByType: null, lockedById: null })
     })
 
+    describe('unlock of the caller\'s own lock only', () => {
+      const sync = { ...context, actor: { type: 'client' as const, id: 'sync' } }
+      const admin = { ...context, actor: { type: 'user' as const, id: 'an-administrator' } }
+      const lock = (who: typeof sync | typeof admin, user: Awaited<ReturnType<typeof userIn>>) => database.db.transaction(async (tx) => (await lockUser(tx, who, user)).user)
+      const unlock = (who: typeof sync | typeof admin, user: Awaited<ReturnType<typeof userIn>>, ownLockAt?: Date) => database.db.transaction((tx) => unlockUser(tx, who, user, { ownLockAt }))
+
+      it('lifts the lock the caller set, named by its time', async () => {
+        const locked = await lock(sync, await userIn('active'))
+
+        expect(await unlock(sync, locked, locked.lockedAt!)).toMatchObject({ status: 'active', lockedAt: null, lockedByType: null })
+      })
+
+      it('refuses a lock somebody else set, and one of the same kind of actor with another id', async () => {
+        const byAdmin = await lock(admin, await userIn('active'))
+        const byOther = await lock({ ...context, actor: { type: 'client', id: 'another-sync' } }, await userIn('active'))
+
+        await expect(unlock(sync, byAdmin, byAdmin.lockedAt!)).rejects.toThrow(/not locked by you/)
+        await expect(unlock(sync, byOther, byOther.lockedAt!)).rejects.toThrow(LifecycleError)
+        expect(await findUserById(database.db, byAdmin.id)).toMatchObject({ status: 'locked', lockedByType: 'user', lockedById: 'an-administrator' })
+      })
+
+      it('refuses the lock that replaced the one the caller saw, an administrator\'s and its own', async () => {
+        const seen = await lock(sync, await userIn('active'))
+        const replaced = await lock(admin, await unlock(admin, seen))
+        await expect(unlock(sync, replaced, seen.lockedAt!)).rejects.toThrow(/not locked by you/)
+
+        const again = await lock(sync, await unlock(admin, replaced))
+        expect(again.lockedAt!.getTime()).not.toBe(seen.lockedAt!.getTime())
+        await expect(unlock(sync, again, seen.lockedAt!)).rejects.toThrow(/not locked by you/)
+        expect(await findUserById(database.db, seen.id)).toMatchObject({ status: 'locked', lockedById: 'sync' })
+        expect(await event('user.unlock', seen.id)).toMatchObject({ actor_id: 'an-administrator' })
+      })
+
+      it('refuses a user who is not locked, where an unlock without the condition changes nothing and is recorded', async () => {
+        const active = await userIn('active')
+
+        await expect(unlock(sync, active, new Date())).rejects.toThrow(/not locked by you/)
+        expect(await event('user.unlock', active.id)).toBeUndefined()
+        expect(await unlock(sync, active)).toMatchObject({ status: 'active' })
+      })
+    })
+
     it('a lock that follows another is the lock of whoever set it last', async () => {
       const user = await userIn('active')
       const { user: bySync } = await database.db.transaction((tx) => lockUser(tx, { ...context, actor: { type: 'client', id: 'sync' } }, user))

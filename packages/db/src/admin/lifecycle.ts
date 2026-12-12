@@ -170,8 +170,20 @@ export const lockUser = async (tx: DatabaseOrTransaction, context: RequestContex
   return { user: updated, logouts }
 }
 
-export const unlockUser = async (tx: DatabaseOrTransaction, context: RequestContext, user: UserRow) => {
+/**
+ * Lifts the lock of a user. With `ownLockAt` only the caller's own lock, and only the one it saw: the user must
+ * still be locked by the actor of the request, since exactly that time. A lock that was lifted or replaced since,
+ * by an administrator for example, is refused and stays. For that to hold, the caller reads the user with the row
+ * held (`lockUserRow`), so that no other lock can come between the check and the change.
+ */
+export const unlockUser = async (tx: DatabaseOrTransaction, context: RequestContext, user: UserRow, { ownLockAt }: { ownLockAt?: Date } = {}) => {
   assertAllowed(user, 'unlock')
+  if (ownLockAt) {
+    const own = user.status === 'locked' && user.lockedByType === context.actor.type && user.lockedById === (context.actor.id ?? null)
+    if (!own || user.lockedAt?.getTime() !== ownLockAt.getTime()) {
+      throw new LifecycleError('The user is not locked by you since that time: the lock was lifted or replaced by another. Nothing was changed.')
+    }
+  }
   if (user.status === 'active') {
     await recordAuditEvent(tx, audit(context, 'user.unlock', user, { from: 'active', to: 'active' }))
     return user
