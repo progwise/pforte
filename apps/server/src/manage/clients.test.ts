@@ -182,7 +182,8 @@ describe.skipIf(!hasDatabase)('the administration: clients', () => {
       expect(page).not.toContain('>Cancel</a>')
     })
 
-    it('says that something went wrong when the claim types cannot be read, and not that there are none', async () => {
+    it('says that something went wrong when the claim types cannot be read, and not that there are none: on the page of an application only', async () => {
+      await post('/manage/clients?kind=machine', { clientId: 'zz-importer', name: 'Importer', scopes: ['directory'] })
       await h.database.pool.query(`alter table claim_types rename to claim_types_away`)
       try {
         const page = await get('/manage/clients/zz-web')
@@ -191,6 +192,14 @@ describe.skipIf(!hasDatabase)('the administration: clients', () => {
         expect(page.body).toContain('<h1>Something went wrong</h1>')
         expect(page.body).not.toContain('No claim types exist yet.')
         expect(page.body).not.toContain('<form method="post" action="/manage/clients/zz-web">')
+
+        // a machine and the built-in client receive no claims: their pages do not need the claim types
+        const machine = await get('/manage/clients/zz-importer')
+        expect(machine.statusCode).toBe(200)
+        expect(machine.body).toContain('<form method="post" action="/manage/clients/zz-importer">')
+        const builtIn = await get('/manage/clients/pforte-admin-ui')
+        expect(builtIn.statusCode).toBe(200)
+        expect(builtIn.body).toContain('belongs to pforte itself')
       } finally {
         await h.database.pool.query(`alter table claim_types_away rename to claim_types`)
       }

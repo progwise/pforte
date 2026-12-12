@@ -274,11 +274,15 @@ ${formFields(t, kind, values, errors, { creating: true })}
   ) => {
     const { t, language } = viewFor(request, session)
     const kind = kindOf(client)
-    const types = await api(request, session, { method: 'GET', url: '/claim-types' })
-    if (types.statusCode === 401) return sessionEnded(reply)
-    // A reading that failed is not "none": the page would say that there are no claim types, and offer none to assign.
-    if (types.statusCode !== 200) return failed(request, reply, session, SECTION, types)
-    const claimTypes = types.json().items as { key: string; description: string }[]
+    // Only an application receives claims: the page of a machine and of the built-in client does not depend on the claim types.
+    let claimTypes: { key: string; description: string }[] = []
+    if (kind === 'application') {
+      const types = await api(request, session, { method: 'GET', url: '/claim-types' })
+      if (types.statusCode === 401) return sessionEnded(reply)
+      // A reading that failed is not "none": the page would say that there are no claim types, and offer none to assign.
+      if (types.statusCode !== 200) return failed(request, reply, session, SECTION, types)
+      claimTypes = types.json().items
+    }
 
     const facts = `<dl class="facts">
 <dt>${escapeHtml(t('manage.client.fact.kind'))}</dt><dd>${kindBadge(t, kind)}</dd>
