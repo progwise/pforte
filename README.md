@@ -7,7 +7,7 @@ by a back office rather than by self-registration.
 
 **Documentation: <https://pforte.dev>**
 
-**Status: early release, 0.5.0.** Sign-in with e-mail and password and a second factor by code (by e-mail or SMS), passkeys,
+**Status: early release, 0.5.1.** Sign-in with e-mail and password and a second factor by code (by e-mail or SMS), passkeys,
 remembered devices, password reset and activation links, the authorization code flow with PKCE, refresh tokens, logout and
 back-channel logout, an admin API, an administration (users, clients, claim types, audit log, CSV import), account pages for
 every person, a login audit with rate limits, your own name, colours and languages, and a Docker image all work and are tested. The image is `ghcr.io/progwise/pforte`; what changed in each release is in the
@@ -155,7 +155,8 @@ device says, a second, small logo for the narrow places, and sign-out pages in t
 person changes their mobile number themselves and gives themselves a picture, which applications get as the claim
 `picture`. With 0.5.0: a person chooses their language themselves, the list of users in the administration can be
 searched, filtered, sorted and paged, a user's profile and claims are one form, also for a new user, and the admin API
-says who locked a user, so a sync can tell its own locks from an administrator's.
+says who locked a user, so a sync can tell its own locks from an administrator's. With 0.5.1: the list of users of the
+admin API can carry their claims, so a sync no longer asks once per user.
 
 Next: the OpenID conformance suite again before 1.0 ([#48](https://github.com/progwise/pforte/issues/48)), and ideas that
 wait for a need: a consent screen, custom URL schemes for native apps, self-service sign-up, a first-party login API.
