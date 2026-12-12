@@ -476,6 +476,45 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       expect(empty.body).not.toContain('zz_gone')
     })
 
+    it('keeps the lines of a field as lines when its claim type takes one value by now, and never joins them into one value', async () => {
+      const ben = await userId('ben.keller@example.com')
+      await h.database.pool.query(`insert into claim_types (key, description, multi_valued) values ('zz_colour', 'Colours', true) on conflict (key) do update set multi_valued = true`)
+      try {
+        // the page is opened while the type takes several values: its field has room for lines
+        expect((await get(`/manage/users/${ben}`)).body).toContain('<textarea id="claim_zz_colour" name="claim_zz_colour" rows="2"></textarea>')
+        // another administrator makes it a type of one value, which nobody holding several values allows
+        await h.database.pool.query(`update claim_types set multi_valued = false where key = 'zz_colour'`)
+
+        // two lines, and the tick forgotten: the form comes back with the two lines
+        const unticked = await post(`/manage/users/${ben}`, { ...benForm, claim_zz_colour: 'red\r\nblue' })
+        expect(unticked.statusCode).toBe(422)
+        expect(unticked.body).toContain('<textarea id="claim_zz_colour" name="claim_zz_colour" rows="3" aria-invalid="true" autofocus>red\r\nblue</textarea>')
+        expect(unticked.body).toContain('Tick &quot;Include&quot; to save this value')
+        expect(unticked.body).not.toContain('redblue')
+
+        // ticked as the form asked: the API takes one value for this claim, and nothing is saved, least of all "redblue"
+        const included = await post(`/manage/users/${ben}`, { ...benForm, ...ticked('zz_colour'), claim_zz_colour: 'red\r\nblue' })
+        expect(included.statusCode).toBe(422)
+        expect(included.body).toMatch(/<textarea id="claim_zz_colour" name="claim_zz_colour" rows="3" aria-invalid="true" autofocus>red\r\nblue<\/textarea>\s*<small class="field-error">[^<]+<\/small>/)
+        expect(included.body).not.toContain('redblue')
+        expect(await valuesOf(ben, 'zz_colour')).toEqual([])
+
+        // one of the two chosen: saved, and shown in a field of one line from then on
+        const page = await follow(await post(`/manage/users/${ben}`, { ...benForm, ...ticked('zz_colour'), claim_zz_colour: 'blue\r\n' }))
+        expect(await valuesOf(ben, 'zz_colour')).toEqual(['blue'])
+        expect(page.body).toContain('name="claim_zz_colour" type="text" value="blue">')
+
+        // the same for somebody new
+        const created = await post('/manage/users', { firstName: 'Neo', lastName: 'Lines', email: 'new.lines@example.com', language: 'en', claim_zz_colour: 'red\r\nblue' })
+        expect(created.statusCode).toBe(422)
+        expect(created.body).toContain('rows="3" aria-invalid="true" autofocus>red\r\nblue</textarea>')
+        expect(created.body).not.toContain('redblue')
+      } finally {
+        await h.database.pool.query(`delete from user_claims where claim_type_key = 'zz_colour'`)
+        await h.database.pool.query(`delete from claim_types where key = 'zz_colour'`)
+      }
+    })
+
     it('leaves a claim alone that the form does not mention', async () => {
       const anna = await userId('anna.schmidt@example.com')
       await hold(anna, 'MUC')

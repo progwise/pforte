@@ -110,20 +110,20 @@ const claimsFrom = (body: Record<string, unknown> | undefined): ClaimsForm => {
   return claims
 }
 
-/** The form as the page opens it: a ticked box and a filled field for each claim the person has, and what each field shows remembered. */
-const claimsOf = (held: Record<string, string[]>): ClaimsForm => {
-  const now = Object.entries(held).map(([key, values]) => [key, values.join('\n')] as const)
+/**
+ * The form as the page opens it: a ticked box and a filled field for each claim the person has, and what each field
+ * shows remembered. A claim of one value is in a field of one line, which cannot hold a line break and drops it: a
+ * value with one, which the API accepts, is remembered as the browser will send it back, or it would look edited in
+ * a form nobody touched.
+ */
+const claimsOf = (held: Record<string, string[]>, claimTypes: ClaimType[] = []): ClaimsForm => {
+  const oneLine = new Set(claimTypes.filter((type) => !type.multiValued).map((type) => type.key))
+  const now = Object.entries(held).map(([key, values]) => [key, oneLine.has(key) ? values.join('').replace(/[\r\n]+/g, '') : values.join('\n')] as const)
   return { fields: new Map(now), shown: new Map(now), included: new Set(now.map(([key]) => key)) }
 }
 
 /** The claims the person has and whose box was unticked: saving removes them. */
 const removedFrom = (claims: ClaimsForm) => [...claims.shown.keys()].filter((key) => claims.fields.has(key) && !claims.included.has(key))
-
-/**
- * What a field holds as a browser sends it back: a field of one line cannot hold a line break and drops it. A value
- * with one, which the API accepts, would otherwise look edited in a form nobody touched.
- */
-const asShown = (value: string, multiValued: boolean) => (multiValued ? value : value.replace(/[\r\n]+/g, ''))
 
 /**
  * What the box and the field of a row say against each other, by claim type. The pages have no script, so a field
@@ -222,8 +222,11 @@ ${checkbox({ id: 'isAdmin', label: t('manage.field.isAdmin'), checked: values.is
   /**
    * The claims of the form: a row for every claim type, by name, with a box that says whether the person has the claim
    * and the field for its values. A type that was deleted while the form was open keeps its row as long as something
-   * is in it, so that what the API says about it has a place. What each field showed at first goes along unseen, as
-   * the browser would send the field back.
+   * is in it, so that what the API says about it has a place. What each field showed at first goes along unseen.
+   *
+   * A form that came back from the browser is shown as it was typed, line for line. Lines in the field of a claim that
+   * takes one value were typed while the type took several, and the type was changed since: they stay lines, in a field
+   * of several, and are never joined into one value that nobody typed. The API then says that the claim takes one.
    */
   const claimsSection = (t: ReturnType<typeof viewFor>['t'], heading: 'h2' | 'h3', claimTypes: ClaimType[], claims: ClaimsForm, errors: Map<string, string>) => {
     const title = `<${heading}>${escapeHtml(t('manage.claims.title'))}</${heading}>`
@@ -242,7 +245,8 @@ ${checkbox({ id: 'isAdmin', label: t('manage.field.isAdmin'), checked: values.is
     const body = rows
       .map((type) => {
         const id = `claim_${type.key}`
-        const value = asShown(claims.fields.get(type.key) ?? '', type.multiValued)
+        const value = claims.fields.get(type.key) ?? ''
+        const several = type.multiValued || /[\r\n]/.test(value)
         const shown = claims.shown.get(type.key)
         const error = errors.get(type.key)
         const state = `${error ? ' aria-invalid="true"' : ''}${focus === type.key ? ' autofocus' : ''}`
@@ -251,11 +255,11 @@ ${checkbox({ id: 'isAdmin', label: t('manage.field.isAdmin'), checked: values.is
 <td><label class="include"><input type="checkbox" name="include_${escapeHtml(type.key)}" aria-label="${escapeHtml(t('manage.claims.includeNamed', { claim: type.key }))}"${claims.included.has(type.key) ? ' checked' : ''}></label></td>
 <th scope="row"><label for="${escapeHtml(id)}">${escapeHtml(type.key)}</label>${type.description ? `<small class="muted">${escapeHtml(type.description)}</small>` : ''}</th>
 <td>${
-          type.multiValued
+          several
             ? `<textarea id="${escapeHtml(id)}" name="${escapeHtml(id)}" rows="${Math.max(2, value.split('\n').length + 1)}"${state}>${escapeHtml(value)}</textarea>`
             : `<input id="${escapeHtml(id)}" name="${escapeHtml(id)}" type="text" value="${escapeHtml(value)}"${state}>`
         }
-${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ''}${error ? `<small class="field-error">${escapeHtml(error)}</small>` : ''}${shown === undefined ? '' : `<input type="hidden" name="was_${escapeHtml(type.key)}" value="${escapeHtml(asShown(shown, type.multiValued))}">`}</td>
+${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ''}${error ? `<small class="field-error">${escapeHtml(error)}</small>` : ''}${shown === undefined ? '' : `<input type="hidden" name="was_${escapeHtml(type.key)}" value="${escapeHtml(shown)}">`}</td>
 </tr>`
       })
       .join('\n')
@@ -439,7 +443,7 @@ ${user.phoneSetByUserAt ? `<dt>${escapeHtml(t('manage.fact.phoneOwn'))}</dt><dd>
     // The form opens with the claims the person has, and remembers them. One that came back from the browser says
     // what is in it now and what it showed at first: that is not read again, or a claim that was changed elsewhere
     // in the meantime would look like one the administrator had edited.
-    const claimsForm = extra.claims ?? claimsOf(held)
+    const claimsForm = extra.claims ?? claimsOf(held, claimTypes)
 
     // The way back leads to the list as it was left, at the row of this user: every page of the user carries the view along.
     const back = backToList(request.query, user.id)

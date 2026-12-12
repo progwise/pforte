@@ -89,12 +89,13 @@ and changed texts for an installation with a `locales` folder; the entries below
   - **The claims are a table with a row for every claim type**, by name: a box *Include* that says whether the person
     has the claim, the name with its description, and the field for the value, with its format and one value per line
     where a claim can have several. A new user starts with no box ticked, a user's page with the boxes of the claims
-    the person has. Unticking a claim the person has removes it when the form is saved, and not before. A claim you
-    did not touch keeps the value it has, also when a sync changed it while the page was open.
+    the person has. Unticking a claim the person has removes it when the form is saved, and not before, whatever its
+    field holds then: the box decides. A claim you did not touch keeps the value it has, also when a sync changed it
+    while the page was open.
   - **The form never guesses.** The pages run no script, as before, so a field stays open while its box is not ticked.
-    A ticked box without a value, and a value beside a box that is not ticked, are both refused at their row: nothing
-    is saved, everything that was typed is still in the form, and the page opens at that row. The same goes for a
-    value that does not fit its claim type.
+    A ticked box without a value is refused at its row, and so is a value beside a box that is not ticked, for a
+    claim the person does not have: nothing is saved, everything that was typed is still in the form, line for line,
+    and the page opens at that row. The same goes for a value that does not fit its claim type.
   - **"Cancel" and the button that saves are beside the heading of the form**, *Cancel* on the left, and no longer
     below the last claim. On a screen that is wide and high enough the heading stays in sight while the form is
     scrolled; on a phone it scrolls away, and each claim has its field below its name. *Cancel* leads back to the list

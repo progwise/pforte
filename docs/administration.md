@@ -98,8 +98,10 @@ administration ends with the button *Continue to Administration*. A second one, 
   to take one away, untick its box. Nothing changes until you press *Save changes*, which saves the profile and the
   claims together, or nothing at all when something is wrong. The form then comes back with what you typed, says what is
   wrong at the field, and opens at the first claim that needs a look. Two things it refuses instead of guessing what
-  you meant: a ticked box without a value, and a value beside a box that is not ticked. The pages run no script, so a
-  field stays open while its box is not ticked; a row that is not ticked is only shown stepped back. Only the claims you
+  you meant: a ticked box without a value, and a value beside a box that is not ticked, for a claim the person does not
+  have. For a claim the person has, the box decides: unticked, the claim is removed when you save, also when you
+  changed what is in its field. The pages run no script, so a field stays open while its box is not ticked; a row that
+  is not ticked is only shown stepped back. Only the claims you
   edited, ticked or unticked are written: one you did not touch keeps the value it has, also when a sync changed it while
   the page was open.
 - **New user** has the same form, with no box ticked. Tick the claims the person needs, for example the role or
