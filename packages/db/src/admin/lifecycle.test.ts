@@ -124,6 +124,50 @@ describe.skipIf(!hasDatabase)('user lifecycle', () => {
       expect((await event('user.lock', user.id)).details).toMatchObject({ from: 'active', to: 'locked', sessionsEnded: 2 })
     })
 
+    it('lock notes who locked: the application or the person of the request', async () => {
+      const byClient = await userIn('active')
+      const byPerson = await userIn('created')
+      const admin = await userIn('active')
+
+      const { user: first } = await database.db.transaction((tx) => lockUser(tx, context, byClient))
+      const { user: second } = await database.db.transaction((tx) => lockUser(tx, { ...context, actor: { type: 'user', id: admin.id } }, byPerson))
+      const { user: third } = await database.db.transaction(async (tx) => lockUser(tx, { actor: { type: 'system' } }, await userIn('active')))
+
+      expect(first).toMatchObject({ status: 'locked', lockedByType: 'client', lockedById: 'tester' })
+      expect(second).toMatchObject({ status: 'locked', lockedByType: 'user', lockedById: admin.id })
+      expect(third).toMatchObject({ status: 'locked', lockedByType: 'system', lockedById: null })
+      // The same actor the audit event names.
+      expect(await event('user.lock', byPerson.id)).toMatchObject({ actor_type: 'user', actor_id: admin.id })
+    })
+
+    it('unlock forgets the lock with the status: its time and who set it', async () => {
+      const user = await userIn('active')
+      const { user: locked } = await database.db.transaction((tx) => lockUser(tx, context, user))
+
+      const unlocked = await database.db.transaction((tx) => unlockUser(tx, { ...context, actor: { type: 'client', id: 'another' } }, locked))
+
+      expect(unlocked).toMatchObject({ status: 'active', lockedAt: null, lockedByType: null, lockedById: null })
+    })
+
+    it('a lock that follows another is the lock of whoever set it last', async () => {
+      const user = await userIn('active')
+      const { user: bySync } = await database.db.transaction((tx) => lockUser(tx, { ...context, actor: { type: 'client', id: 'sync' } }, user))
+      const unlocked = await database.db.transaction((tx) => unlockUser(tx, context, bySync))
+
+      const { user: byHand } = await database.db.transaction((tx) => lockUser(tx, { ...context, actor: { type: 'user', id: 'an-administrator' } }, unlocked))
+
+      expect(byHand).toMatchObject({ lockedByType: 'user', lockedById: 'an-administrator' })
+    })
+
+    it('deactivate ends a lock: the way back is to activate, and nobody is locked after that', async () => {
+      const user = await userIn('active')
+      const { user: locked } = await database.db.transaction((tx) => lockUser(tx, context, user))
+
+      const { user: deactivated } = (await run('deactivate', locked)) as Awaited<ReturnType<typeof deactivateUser>>
+
+      expect(deactivated).toMatchObject({ status: 'deactivated', lockedAt: null, lockedByType: null, lockedById: null })
+    })
+
     it('deactivate ends sessions and kills a pending activation link', async () => {
       const user = await userIn('created')
       await run('activate', user)

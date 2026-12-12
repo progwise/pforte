@@ -154,10 +154,17 @@ const setStatus = async (tx: DatabaseOrTransaction, user: UserRow, values: Parti
   return updated!
 }
 
+/** The lock of a user who is not locked: no time and nobody who set it. */
+const NOT_LOCKED = { lockedAt: null, lockedByType: null, lockedById: null }
+
+/**
+ * Locks a user, and notes with the status who did: the application or the person of the request. So whoever reads
+ * the user can tell a lock of their own from somebody else's, such as a sync that unlocks only what it locked.
+ */
 export const lockUser = async (tx: DatabaseOrTransaction, context: RequestContext, user: UserRow) => {
   assertAllowed(user, 'lock')
   await assertAdminStays(tx, context, user, 'lock')
-  const updated = await setStatus(tx, user, { status: 'locked', lockedAt: new Date() })
+  const updated = await setStatus(tx, user, { status: 'locked', lockedAt: new Date(), lockedByType: context.actor.type, lockedById: context.actor.id ?? null })
   const { logouts, ...ended } = await endUserSessions(tx, user.id)
   await recordAuditEvent(tx, audit(context, 'user.lock', user, { from: user.status, to: 'locked', ...ended }))
   return { user: updated, logouts }
@@ -170,7 +177,7 @@ export const unlockUser = async (tx: DatabaseOrTransaction, context: RequestCont
     return user
   }
   const to = restoredStatus(user)
-  const updated = await setStatus(tx, user, { status: to, lockedAt: null })
+  const updated = await setStatus(tx, user, { status: to, ...NOT_LOCKED })
   await recordAuditEvent(tx, audit(context, 'user.unlock', user, { from: 'locked', to }))
   return updated
 }
@@ -178,8 +185,9 @@ export const unlockUser = async (tx: DatabaseOrTransaction, context: RequestCont
 export const deactivateUser = async (tx: DatabaseOrTransaction, context: RequestContext, user: UserRow) => {
   assertAllowed(user, 'deactivate')
   await assertAdminStays(tx, context, user, 'deactivate')
-  // A pending activation link must not work for someone who was deactivated.
-  const updated = await setStatus(tx, user, { status: 'deactivated', activationTokenHash: null, activationExpiresAt: null, activationClientId: null })
+  // A pending activation link must not work for someone who was deactivated. Somebody who was locked is not any
+  // more: the way back from here is to activate, and that is not an unlock.
+  const updated = await setStatus(tx, user, { status: 'deactivated', activationTokenHash: null, activationExpiresAt: null, activationClientId: null, ...NOT_LOCKED })
   const { logouts, ...ended } = await endUserSessions(tx, user.id)
   await recordAuditEvent(tx, audit(context, 'user.deactivate', user, { from: user.status, to: 'deactivated', ...ended }))
   return { user: updated, logouts }

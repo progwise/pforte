@@ -48,6 +48,19 @@ export const userSchema = z.object({
     .describe('The address of the picture the person gave themselves on the account pages, as applications get it in the claim `picture`. It is served without a sign-in and changes with every new picture.'),
   language: z.string(),
   status: z.enum(USER_STATUSES),
+  lockedAt: z.string().nullable().describe('Since when the user is locked. `null` for a user who is not locked.'),
+  lockedBy: z
+    .object({
+      type: z.enum(['user', 'client', 'system']).describe('`client`: an application that calls this API. `user`: a person, in the administration. `system`: pforte itself.'),
+      id: z.string().nullable().describe('The `client_id` of the application, or the id of the person. `null` for `system`.'),
+    })
+    .nullable()
+    .describe(
+      'Who locked the user, as the audit log names an actor. An application that locks and unlocks users, such as a sync, ' +
+        'compares `id` with its own `client_id` and unlocks only what it locked itself. `null` for a user who is not locked, and ' +
+        'for a lock that is older than this field and that the audit log does not know: read that as "not mine". It is the ' +
+        'lock that holds now; the history is in the audit log.',
+    ),
   isAdmin: z.boolean(),
   lastLoginAt: z.string().nullable(),
   createdAt: z.string(),
@@ -68,6 +81,9 @@ export const toUserDto = (user: UserRow, issuer: string): z.infer<typeof userSch
   picture: user.pictureKey ? pictureUrl(issuer, user.pictureKey) : null,
   language: user.language,
   status: user.status,
+  // Only of a user who is locked, whatever the row still says: a status that was set some other way leaves no lock behind.
+  lockedAt: user.status === 'locked' ? (user.lockedAt?.toISOString() ?? null) : null,
+  lockedBy: user.status === 'locked' && user.lockedByType ? { type: user.lockedByType, id: user.lockedById } : null,
   isAdmin: user.isAdmin,
   lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
   createdAt: user.createdAt.toISOString(),

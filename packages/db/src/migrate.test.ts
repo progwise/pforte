@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -97,6 +99,65 @@ describe.skipIf(!hasDatabase)('migrating the database', () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 300))
   }, 60_000)
+
+  describe('who locked a user (0018)', () => {
+    /** The migrations up to the one before `tag`, in a folder of their own: the database as it was before that update. */
+    const migrationsBefore = (tag: string) => {
+      const folder = mkdtempSync(join(tmpdir(), 'pforte-migrations-'))
+      cpSync(migrationsFolder, folder, { recursive: true })
+      const journal = JSON.parse(readFileSync(`${folder}/meta/_journal.json`, 'utf8')) as { entries: { tag: string }[] }
+      journal.entries = journal.entries.slice(0, journal.entries.findIndex((entry) => entry.tag === tag))
+      writeFileSync(`${folder}/meta/_journal.json`, JSON.stringify(journal))
+      return folder
+    }
+
+    it('fills in who locked the users that are locked, from the newest lock the audit log knows, and leaves everybody else alone', async () => {
+      const url = await emptyDatabase()
+      const before = migrationsBefore('0018_add_locked_by')
+      try {
+        await migrateDatabase(url, { migrationsFolder: before })
+      } finally {
+        rmSync(before, { recursive: true, force: true })
+      }
+
+      const client = new Client({ connectionString: url })
+      await client.connect()
+      try {
+        const user = async (name: string, status: string) =>
+          (await client.query(`insert into users (email, first_name, last_name, status, locked_at) values ($1, 'A', 'B', $2, $3) returning id`, [`${name}@example.com`, status, status === 'locked' ? new Date() : null])).rows[0].id as string
+        const locked = async (target: string, actorType: string, actorId: string | null, at: string) =>
+          client.query(`insert into audit_events (actor_type, actor_id, action, target_type, target_id, created_at) values ($1, $2, 'user.lock', 'user', $3, $4)`, [actorType, actorId, target, at])
+
+        const admin = '019aaaaa-0000-7000-8000-000000000001'
+        const bySync = await user('by-sync', 'locked')
+        const twice = await user('twice', 'locked')
+        const unknown = await user('unknown', 'locked')
+        const unlocked = await user('unlocked', 'active')
+        const deactivated = await user('deactivated', 'deactivated')
+        await locked(bySync, 'client', 'sync', '2030-01-01T10:00:00Z')
+        // Locked by a sync, unlocked, and locked again by an administrator: the lock that holds is the newest.
+        await locked(twice, 'client', 'sync', '2030-01-01T10:00:00Z')
+        await locked(twice, 'user', admin, '2030-02-01T10:00:00Z')
+        await locked(unlocked, 'client', 'sync', '2030-01-01T10:00:00Z')
+        await locked(deactivated, 'client', 'sync', '2030-01-01T10:00:00Z')
+        // An event about something else with the same id says nothing about the user.
+        await client.query(`insert into audit_events (actor_type, actor_id, action, target_type, target_id) values ('client', 'other', 'user.lock', 'client', $1), ('client', 'other', 'user.unlock', 'user', $1)`, [unknown])
+
+        expect((await migrateDatabase(url, { migrationsFolder })).applied).toBeGreaterThanOrEqual(1)
+
+        const { rows } = await client.query(`select email, locked_by_type, locked_by_id, locked_at is not null as has_time from users order by email`)
+        expect(rows).toEqual([
+          { email: 'by-sync@example.com', locked_by_type: 'client', locked_by_id: 'sync', has_time: true },
+          { email: 'deactivated@example.com', locked_by_type: null, locked_by_id: null, has_time: false },
+          { email: 'twice@example.com', locked_by_type: 'user', locked_by_id: admin, has_time: true },
+          { email: 'unknown@example.com', locked_by_type: null, locked_by_id: null, has_time: true },
+          { email: 'unlocked@example.com', locked_by_type: null, locked_by_id: null, has_time: false },
+        ])
+      } finally {
+        await client.end()
+      }
+    })
+  })
 
   it('does not leave its lock behind: the next run is not blocked', async () => {
     const url = await emptyDatabase()

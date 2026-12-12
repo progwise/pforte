@@ -8,6 +8,26 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+- **The admin API says who locked a user, so a sync can tell its own lock from an administrator's.** A user said
+  `status: "locked"` and nothing more. A sync that locks the people who are gone from its source and unlocks them when
+  they are back could not tell its locks from one an administrator had set by hand, and lifted that one too at its
+  next run. A user now has `lockedAt` and `lockedBy`, in `GET /admin/users`, `GET /admin/users/{id}` and every other
+  answer that is a user: `lockedBy` is `{ "type": "client", "id": "<client_id>" }` for an application and
+  `{ "type": "user", "id": "<id>" }` for an administrator, as the audit log names an actor. Both are `null` for a user
+  who is not locked. The rule for a sync, **unlock only what you locked yourself**, and the script that follows it are
+  in [syncing users](docs/syncing-users.md#people-who-are-no-longer-in-the-source). The page of a person in the
+  administration says since when they are locked and by whom. What to know:
+  - **This update has a migration** (two columns on `users`); run it with `pforte migrate`, or let
+    `MIGRATE_ON_START` do it. For the users who are locked at that moment it takes who locked them from the newest
+    `user.lock` event of the audit log. Where the log has none, `lockedBy` stays `null`, and a sync reads that as
+    "not mine".
+  - **A sync that already unlocks** should compare `lockedBy.id` with its own `client_id` from now on. One that
+    keeps its own list of whom it locked can drop the list.
+  - **Deactivating a locked user ends the lock**: activated again, they are not locked, as before, and the time of
+    the lock is no longer kept in the meantime.
+  - For an installation with a `locales` folder, new texts: `manage.fact.locked`, `manage.fact.lockedBy.user`,
+    `manage.fact.lockedBy.client`, `manage.fact.lockedBy.system` and `manage.fact.lockedBy.unknown`
+    ([#135](https://github.com/progwise/pforte/issues/135)).
 - **Administration: the list of users can be searched, filtered, sorted and paged, and the way back from a user leads to
   where you were.** The list said little about where in a result you were, a claim could only be filtered by an exact
   value, and opening a user lost the search. Now a search field is above the list; below it the status and a claim

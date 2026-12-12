@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, integer, pgEnum, pgTable, text } from 'drizzle-orm/pg-core'
+import { auditActorType } from './audit-events.js'
 import { clients } from './clients.js'
 import { id, timestamps, timestamptz } from './columns.js'
 
@@ -34,7 +35,16 @@ export const users = pgTable(
     language: text().notNull().default('en'),
     status: userStatus().notNull().default('created'),
     isAdmin: boolean().notNull().default(false),
+    /** Since when the user is locked. Empty for a user who is not. */
     lockedAt: timestamptz(),
+    /**
+     * Who locked the user: an application, a person or pforte itself, as the audit log names an actor, and for an
+     * application its `client_id`, for a person their id. It is what holds now, not the history, which is the audit
+     * log's: set with the lock and emptied with it. Like the log it refers to nothing, so it outlives the
+     * application or the person. Empty for a lock that is older than these columns and that the log does not know.
+     */
+    lockedByType: auditActorType(),
+    lockedById: text(),
     lastLoginAt: timestamptz(),
     /**
      * Counts how often this person's sessions were ended: by "sign out everywhere", a password reset, locking,

@@ -106,6 +106,69 @@ describe.skipIf(!hasDatabase)('admin API: user lifecycle', () => {
     })
   })
 
+  describe('who locked a user', () => {
+    const NOT_LOCKED = { lockedAt: null, lockedBy: null }
+    const read = async (id: string, token = h.adminToken) => (await h.api('GET', `/users/${id}`, { token })).json()
+
+    it('says with the status when the user was locked and by which application, in the answer, for one user and in the list', async () => {
+      const user = await seeded('emma.vogel@example.com')
+      expect(user).toMatchObject({ status: 'active', ...NOT_LOCKED })
+      const before = Date.now()
+
+      const locked = (await act(user.id, 'lock', h.directoryToken)).json()
+
+      expect(locked).toMatchObject({ status: 'locked', lockedBy: { type: 'client', id: 'demo-import' } })
+      expect(new Date(locked.lockedAt).getTime()).toBeGreaterThanOrEqual(before - 1000)
+      expect(await read(user.id)).toMatchObject({ lockedAt: locked.lockedAt, lockedBy: { type: 'client', id: 'demo-import' } })
+      // A run reads all locked users at once and needs no request per user; the directory scope is enough.
+      const listed = (await h.api('GET', '/users?status=locked&limit=200', { token: h.directoryToken })).json().items as { id: string }[]
+      expect(listed.find((item) => item.id === user.id)).toMatchObject({ lockedAt: locked.lockedAt, lockedBy: { type: 'client', id: 'demo-import' } })
+
+      expect((await act(user.id, 'unlock')).json()).toMatchObject({ status: 'active', ...NOT_LOCKED })
+      expect(await read(user.id)).toMatchObject(NOT_LOCKED)
+    })
+
+    it('names the administrator who locked in the administration, so that a sync can tell that lock from its own', async () => {
+      const user = await seeded('emma.vogel@example.com')
+      const admin = await seeded('admin@example.com')
+      // The sync locks, somebody unlocks by hand, and an administrator locks again before the next run.
+      await act(user.id, 'lock', h.directoryToken)
+      await act(user.id, 'unlock')
+
+      const locked = (await act(user.id, 'lock', await h.personToken())).json()
+
+      expect(locked.lockedBy).toEqual({ type: 'user', id: admin.id })
+      expect((await read(user.id, h.directoryToken)).lockedBy).toEqual({ type: 'user', id: admin.id })
+      await act(user.id, 'unlock')
+    })
+
+    it('says nothing about a lock for a user who is not locked, whatever the row still holds', async () => {
+      const user = await seeded('emma.vogel@example.com')
+      await h.database.pool.query(`update users set locked_at = now(), locked_by_type = 'client', locked_by_id = 'left-over' where id = $1`, [user.id])
+
+      expect(await read(user.id)).toMatchObject({ status: 'active', ...NOT_LOCKED })
+
+      await h.database.pool.query(`update users set locked_at = null, locked_by_type = null, locked_by_id = null where id = $1`, [user.id])
+    })
+
+    it('leaves open who locked when nobody noted it: a lock from before, which is nobody\'s own', async () => {
+      const user = await seeded('emma.vogel@example.com')
+      await h.database.pool.query(`update users set status = 'locked', locked_at = '2030-01-01T10:00:00Z' where id = $1`, [user.id])
+
+      expect(await read(user.id)).toMatchObject({ status: 'locked', lockedAt: '2030-01-01T10:00:00.000Z', lockedBy: null })
+
+      expect((await act(user.id, 'unlock')).json()).toMatchObject({ status: 'active', ...NOT_LOCKED })
+    })
+
+    it('forgets the lock of a user who is deactivated and activated again', async () => {
+      const user = await seeded('emma.vogel@example.com')
+      await act(user.id, 'lock')
+
+      expect((await act(user.id, 'deactivate')).json()).toMatchObject({ status: 'deactivated', ...NOT_LOCKED })
+      expect((await act(user.id, 'activate')).json().user).toMatchObject({ status: 'active', ...NOT_LOCKED })
+    })
+  })
+
   describe('deactivating, deleting and ending sessions', () => {
     it('deactivate ends the sessions and refuses sign-in', async () => {
       const user = await seeded('david.roth@example.com')

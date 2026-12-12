@@ -81,6 +81,43 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       expect(page.body).not.toContain('Phone chosen by the person')
     })
 
+    it('says since when a person is locked and who locked them: an administrator by name, an application by its id', async () => {
+      const ben = await userId('ben.keller@example.com')
+      const facts = async () => plain((await get(`/manage/users/${ben}`)).body)
+      expect(await facts()).not.toContain('Locked since')
+
+      await follow(await post(`/manage/users/${ben}/lock`, {}))
+      expect(await facts()).toMatch(/<dt>Locked since<\/dt><dd>[^<]+\d{4}[^<]+<br><span class="muted">By Ada Admin, in the administration\.<\/span><\/dd>/)
+
+      // Another administrator than the one who looks, and one who was deleted since: what is left of them is their id.
+      await h.database.pool.query(`update users set locked_by_id = $2 where id = $1`, [ben, await userId('anna.schmidt@example.com')])
+      expect(await facts()).toContain('By Anna Schmidt, in the administration.')
+      await h.database.pool.query(`update users set locked_by_id = '019aaaaa-0000-7000-8000-000000000009' where id = $1`, [ben])
+      expect(await facts()).toContain('By 019aaaaa-0000-7000-8000-000000000009, in the administration.')
+
+      // A sync locks through the admin API, as the application it is.
+      expect((await h.api('POST', `/users/${ben}/unlock`)).statusCode).toBe(200)
+      expect(await facts()).not.toContain('Locked since')
+      expect((await h.api('POST', `/users/${ben}/lock`, { token: h.directoryToken })).statusCode).toBe(200)
+      expect(await facts()).toContain('<span class="muted">By the application demo-import, through the admin API.</span>')
+
+      // A lock from before pforte noted who set it.
+      await h.database.pool.query(`update users set locked_by_type = null, locked_by_id = null where id = $1`, [ben])
+      expect(await facts()).toContain('<span class="muted">Who locked was not noted.</span>')
+      expect((await h.api('POST', `/users/${ben}/unlock`)).statusCode).toBe(200)
+    })
+
+    it('shows the id of an application that locked as text and never as markup', async () => {
+      const ben = await userId('ben.keller@example.com')
+      await h.database.pool.query(`update users set status = 'locked', locked_at = now(), locked_by_type = 'client', locked_by_id = '<img src=x>' where id = $1`, [ben])
+
+      const page = await get(`/manage/users/${ben}`)
+
+      expect(page.body).toContain('By the application &lt;img src=x&gt;, through the admin API.')
+      expect(page.body).not.toContain('<img src=x>')
+      await h.database.pool.query(`update users set status = 'active', locked_at = null, locked_by_type = null, locked_by_id = null where id = $1`, [ben])
+    })
+
     it('says when the person chose their number themselves, and that a sync leaves it alone', async () => {
       const anna = await userId('anna.schmidt@example.com')
       await h.database.pool.query(`update users set phone_verified_at = now(), phone_set_by_user_at = '2026-11-20T09:30:00Z' where id = $1`, [anna])
