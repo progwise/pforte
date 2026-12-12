@@ -156,8 +156,12 @@ export const usersRoutes =
           tags: ['Users'],
           summary: 'List users',
           description:
-            'There are two ways to page. To read everybody, as a sync does: newest last, and `nextCursor` of one answer is the ' +
-            '`cursor` of the next call. A user who is created in between is not missed and nobody comes twice.\n\n' +
+            'There are two ways to page. To read everybody, as a sync does: users come in the order of their ids, which grow with ' +
+            'the time they were created, and `nextCursor` of one answer is the `cursor` of the next call, which goes on strictly ' +
+            'after that id. Nobody comes twice, and a change to a user moves nobody. A user who is created while the list is ' +
+            'read comes on a later page as a rule, but not always: one whose creation was still under way when a user created ' +
+            'after them was read lies before the cursor and is not seen by this reading. Whoever must not miss anybody reads ' +
+            'the list again.\n\n' +
             'To look through the users, as the administration does: give `page` (1 is the first), and `sort` and `order` if the ' +
             'order should not be by name. The answer then has `total`, the number of users the filters match, and no ' +
             '`nextCursor`. Filters and order apply to all users before the page is cut out. Names and addresses are ordered ' +
