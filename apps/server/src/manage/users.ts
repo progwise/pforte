@@ -299,7 +299,9 @@ ${claimsSection(t, options.claimTypes, options.claims, options.errors?.claims ??
     const { t } = viewFor(request, session)
     const types = await api(request, session, { method: 'GET', url: '/claim-types' })
     if (types.statusCode === 401) return sessionEnded(reply)
-    const claimTypes = types.statusCode === 200 ? (types.json().items as ClaimType[]) : []
+    // Without the claim types the form could offer no claim, and would look like the form of an installation that has none.
+    if (types.statusCode !== 200) return failed(request, reply, session, types)
+    const claimTypes = types.json().items as ClaimType[]
 
     const back = backToList(request.query)
     const content = `<h1>${escapeHtml(t('manage.create.title'))}</h1>
@@ -378,8 +380,12 @@ ${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.c
     const { t, language } = viewFor(request, session)
     const [claims, types] = await Promise.all([api(request, session, { method: 'GET', url: `/users/${user.id}/claims` }), api(request, session, { method: 'GET', url: '/claim-types' })])
     if (claims.statusCode === 401 || types.statusCode === 401) return sessionEnded(reply)
-    const held = (claims.statusCode === 200 ? claims.json().claims : {}) as Record<string, string[]>
-    const claimTypes = types.statusCode === 200 ? (types.json().items as ClaimType[]) : []
+    // A reading that failed is not "none": the page would show a person without claims, or a form that can add none,
+    // and somebody would act on what it shows. It says that something went wrong instead.
+    if (claims.statusCode !== 200) return failed(request, reply, session, claims)
+    if (types.statusCode !== 200) return failed(request, reply, session, types)
+    const held = claims.json().claims as Record<string, string[]>
+    const claimTypes = types.json().items as ClaimType[]
 
     const facts = `<dl class="facts">
 <dt>${escapeHtml(t('manage.fact.status'))}</dt><dd>${statusBadge(t, user.status)}${user.isAdmin ? ` ${badge('admin', t('manage.badge.admin'))}` : ''}</dd>
