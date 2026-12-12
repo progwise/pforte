@@ -165,9 +165,10 @@ below name them.
   that something went wrong. Saving the profile left the claims untouched. But while the claims could not be read,
   the page showed an empty field for every claim type, and "Save claims" on such a page removed the claims the
   person had.
-- **Administration: the page of a client no longer says that there are no claim types when they could not be read.**
-  It took a reading that failed for "none" and showed "No claim types exist yet." with nothing to tick. It now says
-  that something went wrong. Nothing was written by it.
+- **Administration: the page of an application no longer says that there are no claim types when they could not be
+  read.** It took a reading that failed for "none" and showed "No claim types exist yet." with nothing to tick. It now
+  says that something went wrong. Nothing was written by it. The pages of a machine and of the built-in client, which
+  receive no claims, do not read the claim types and show as before.
 
 ## 0.4.0 (2026-12-10)
 
