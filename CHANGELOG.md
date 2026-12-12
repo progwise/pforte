@@ -140,7 +140,9 @@ and changed texts for an installation with a `locales` folder; the entries below
 - **Administration: a user's page no longer shows a person without claims when the claims could not be read.** When
   the claims of a person or the claim types could not be read, the page of a user took that for "none": it showed
   the person without claims, or a form that could add none, and the form for a new user did the same. Both now say
-  that something went wrong. Nothing was written wrongly before: the page only showed less than there was.
+  that something went wrong. Saving the profile left the claims untouched. But while the claims could not be read,
+  the page showed an empty field for every claim type, and "Save claims" on such a page removed the claims the
+  person had.
 
 ## 0.4.0 (2026-12-10)
 
