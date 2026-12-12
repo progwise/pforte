@@ -9,7 +9,7 @@ are for the people who sign in, not for those who run pforte: that is [the admin
 
 | Page | What it shows | What can be done |
 | --- | --- | --- |
-| **Overview** | The person's picture, name, e-mail address, mobile phone number (all but its first and last digits hidden) and language. | Add, change or remove [the picture](#a-picture). Where this pforte [sends SMS](sms.md): confirm the phone number, if it is not confirmed yet, and change it or add one. See below. Nothing else. |
+| **Overview** | The person's picture, name, e-mail address, mobile phone number (all but its first and last digits hidden) and language. | Add, change or remove [the picture](#a-picture). Choose the language. Where this pforte [sends SMS](sms.md): confirm the phone number, if it is not confirmed yet, and change it or add one. See below. Nothing else. |
 | **Signed in** | The browsers in which the person is signed in, with the applications of each and how they signed in there (with a code, with a passkey, or with the password only on a remembered device), and the applications that stay signed in without a browser because they hold a refresh token, such as an app on a phone. | *Sign out everywhere*: ends every session and application, this page included, and forgets the remembered devices. Applications with a back-channel logout address are told ([signing out](integrating-a-client.md#signing-out)). |
 | **Devices** | The devices on which no code is asked for, with the browser, when it was last used and until when it is remembered. | Forget one, or all. The next sign-in there asks for a code. |
 | **Sign-ins** | The last ten times somebody signed in to the account or tried to: a sign-in with a code, with a passkey or on a remembered device, a wrong password, a wrong code, a passkey that was refused, a hold after too many attempts, each with the time, the network address and the browser. Only what happened at the sign-in: a wrong code at the password reset or an activation is in the audit log, not here. | Nothing. A person who sees a line that was not them changes their password. |
@@ -22,10 +22,28 @@ the cookie of a remembered device is not sent to these pages. A browser is named
 name is shown by the line it sends about itself. A passkey is listed with the browser it was created with; a synced one
 also works on the person's other devices.
 
-**Name, e-mail address and language are read-only.** Your back office or the system you [sync users](syncing-users.md)
+**Name and e-mail address are read-only.** Your back office or the system you [sync users](syncing-users.md)
 from owns them and would overwrite whatever a person typed here, so the page says that changes go through the
 organisation. The links of your [branding](branding-and-languages.md), such as imprint and privacy policy, are below the
 page as on every other one.
+
+**A person chooses their language there.** Until they do, the language is the one your organisation stored for them,
+and for many that is the default nobody chose. *Change language* on the Overview lists the languages this installation
+has texts for, each in its own words, so that somebody who landed in a language they cannot read finds theirs. The
+choice is stored for the person and holds wherever their language does: on these pages, in the e-mails and SMS, and on
+the sign-in pages where the application asks for no other
+([which language is used](branding-and-languages.md#which-language-is-used)). From then on the language is theirs:
+
+- **A sync or an import leaves it alone.** `PUT /admin/users/by-email/{email}`, which both use, ignores `language` for
+  that person and applies everything else, as it does with a [phone number the person chose](sms.md#whose-number-it-is).
+  Otherwise a source that still has the old language would put it back at its next run.
+- **The API says so.** A user has `languageSetByUserAt`, the time of the person's last choice, or `null`.
+- **An administrator can still correct it**, in the administration or with `PATCH /admin/users/{id}`, and it stays the
+  person's.
+
+Choosing needs a recent sign-in, as every change on these pages does, and is in the [audit log](audit-log.md) as
+`user.language.change`. An application that wants the account pages in its own language whatever the person chose has
+no way to say so yet: the link to them takes no language.
 
 **A person confirms their phone number there.** Codes go by SMS only to a number the person has
 confirmed, which normally happens right after they chose their first password. Somebody who skipped that step, had no
@@ -92,7 +110,8 @@ nginx with `413`, before pforte sees it.
 **There is no password field.** The change of password is the reset, with a new code to the mailbox or the phone. So
 somebody who finds a computer unlocked cannot set a password with what is on the screen.
 
-The pages come in English, German, French and Hungarian and are shown in the language stored for the person. Their texts
+The pages come in English, German, French and Hungarian and are shown in the language stored for the person, which the
+person can change on the Overview. Their texts
 start with `account.` and can be replaced like every other
 ([changing texts](branding-and-languages.md#changing-texts-and-adding-languages)).
 

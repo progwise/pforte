@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "language_set_by_user_at" timestamp with time zone;

@@ -47,6 +47,10 @@ export const userSchema = z.object({
     .nullable()
     .describe('The address of the picture the person gave themselves on the account pages, as applications get it in the claim `picture`. It is served without a sign-in and changes with every new picture.'),
   language: z.string(),
+  languageSetByUserAt: z
+    .string()
+    .nullable()
+    .describe('When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.'),
   status: z.enum(USER_STATUSES),
   lockedAt: z.string().nullable().describe('Since when the user is locked. `null` for a user who is not locked.'),
   lockedBy: z
@@ -80,6 +84,7 @@ export const toUserDto = (user: UserRow, issuer: string): z.infer<typeof userSch
   phoneSetByUserAt: user.phoneSetByUserAt?.toISOString() ?? null,
   picture: user.pictureKey ? pictureUrl(issuer, user.pictureKey) : null,
   language: user.language,
+  languageSetByUserAt: user.languageSetByUserAt?.toISOString() ?? null,
   status: user.status,
   // Only of a user who is locked, whatever the row still says: a status that was set some other way leaves no lock behind.
   lockedAt: user.status === 'locked' ? (user.lockedAt?.toISOString() ?? null) : null,
@@ -349,7 +354,8 @@ export const usersRoutes =
           description:
             'Idempotent, so an hourly import can call it blindly. Updates names, phone and language; never the ' +
             'password, status or administrator rights. The `phone` of a person who chose their number themselves on the ' +
-            'account pages (`phoneSetByUserAt`) is left as it is, whatever is given here: the number is theirs. With `claims`, replaces the values of exactly the claim types ' +
+            'account pages (`phoneSetByUserAt`) is left as it is, whatever is given here: the number is theirs. The same holds ' +
+            'for the `language` of a person who chose it themselves (`languageSetByUserAt`). With `claims`, replaces the values of exactly the claim types ' +
             'given (see PUT /users/{id}/claims). Writes nothing and says `unchanged` when nothing differs. ' +
             'Everything happens in one transaction: if a claim is invalid, the user is not created or changed either.\n\n' +
             'With `dryRun=true` the same checks and the same diff run, then everything is rolled back: nothing is ' +
@@ -377,22 +383,26 @@ export const usersRoutes =
       async (request, reply) => {
         const { email: address } = request.params
         const dryRun = request.query.dryRun === 'true'
-        const { phone: wantedPhone, claims: wantedClaims, ...rest } = request.body
-        const profile = { ...rest, ...(wantedPhone !== undefined && { phone: wantedPhone }) }
+        const { phone: wantedPhone, language: wantedLanguage, claims: wantedClaims, ...names } = request.body
+        const profile = { ...names, ...(wantedPhone !== undefined && { phone: wantedPhone }), ...(wantedLanguage !== undefined && { language: wantedLanguage }) }
 
         const upsert = () =>
           db.transaction(async (tx) => {
             const context = requestContext(request)
-            // Held from here on: whose the phone number is, is decided below by what this row says, and the person
-            // may be entering the code for a number of their own at this moment.
+            // Held from here on: whose the phone number and the language are, is decided below by what this row says,
+            // and the person may be entering the code for a number of their own, or choosing their language, at this moment.
             const existing = await findUserByEmailForChange(tx, address)
 
             let user: UserRow
             let profileChanges: Record<string, { from: unknown; to: unknown }>
             if (existing) {
-              // The number a person chose themselves is theirs. The source may still hold the one they had, and
-              // would put it back at every run.
-              const result = await updateUser(tx, context, existing, existing.phoneSetByUserAt ? rest : profile)
+              // The number a person chose themselves is theirs, and so is the language. The source may still hold what
+              // they had, and would put it back at every run.
+              const result = await updateUser(tx, context, existing, {
+                ...names,
+                ...(existing.phoneSetByUserAt ? {} : { phone: profile.phone }),
+                ...(existing.languageSetByUserAt ? {} : { language: profile.language }),
+              })
               user = result.user
               profileChanges = result.changes
             } else {

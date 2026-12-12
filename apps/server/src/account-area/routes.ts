@@ -27,6 +27,7 @@ import { registerPasskeyPages } from './passkey-pages.js'
 import { PHONE_CHANGE, registerPhoneChangePages } from './phone-change-pages.js'
 import { PHONE, registerPhonePages } from './phone-pages.js'
 import { PICTURE, registerPicturePages } from './picture-pages.js'
+import { LANGUAGE, languageName, registerLanguagePages } from './language-pages.js'
 import { registerSecurityPages } from './security-pages.js'
 import { type AccountSession, type AccountUser, createAccountGate } from './session.js'
 
@@ -220,9 +221,9 @@ export const accountAreaRoutes =
       return reply.type('text/html').send(page)
     })
 
-    // --- Start page: who am I. The organisation owns the name, the e-mail address and the language, so nothing here
-    // changes them. The mobile number is the person's: they confirm the one that is stored, so that codes go to it,
-    // or give another one. Both only where this pforte sends SMS. The picture is the person's as well, everywhere.
+    // --- Start page: who am I. The organisation owns the name and the e-mail address, so nothing here changes them.
+    // The mobile number is the person's: they confirm the one that is stored, so that codes go to it, or give
+    // another one. Both only where this pforte sends SMS. The language and the picture are the person's as well, everywhere.
 
     app.get(ACCOUNT_PATH, async (request, reply) => {
       const signedIn = await gate.requireAccountSession(request, reply)
@@ -230,12 +231,6 @@ export const accountAreaRoutes =
       const { user } = signedIn
       const { t, language } = viewFor(request, user)
 
-      let languageName = user.language
-      try {
-        languageName = new Intl.DisplayNames([language], { type: 'language' }).of(user.language) ?? user.language
-      } catch {
-        // not a language tag the runtime knows: the tag itself is shown
-      }
       const fact = (label: MessageKey, value: string) => `<dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(value)}</dd>`
       const { smsAvailable } = dependencies.notifier
       const changePhone = smsAvailable ? `<br><a href="${PHONE_CHANGE}">${escapeHtml(t(user.phone ? 'account.profile.changePhone' : 'account.profile.addPhone'))}</a>` : ''
@@ -253,7 +248,7 @@ ${
 <form method="post" action="${PHONE}/send"><button type="submit" class="secondary">${escapeHtml(t('account.phone.send'))}</button></form>${changePhone}</dd>`
     : `<dt>${escapeHtml(t('account.profile.phone'))}</dt><dd>${escapeHtml(user.phone ? maskPhone(user.phone) : t('account.profile.noPhone'))}${changePhone}</dd>`
 }
-${fact('account.profile.language', languageName)}
+<dt>${escapeHtml(t('account.profile.language'))}</dt><dd>${escapeHtml(languageName(user.language, language))}<br><a href="${LANGUAGE}">${escapeHtml(t('account.profile.changeLanguage'))}</a></dd>
 </dl>
 <p class="muted">${escapeHtml(t(smsAvailable ? 'account.profile.noteOwnPhone' : 'account.profile.note'))}</p>
 </div>`
@@ -267,6 +262,7 @@ ${fact('account.profile.language', languageName)}
     registerPhonePages(app, context)
     registerPhoneChangePages(app, context)
     registerPicturePages(app, context)
+    registerLanguagePages(app, context)
   }
 
 /** What the pages of the area share: who the person is, how a page is drawn, and the step-up before a change. */

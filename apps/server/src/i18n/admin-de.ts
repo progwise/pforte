@@ -96,6 +96,8 @@ export const adminDe: AdminCatalog = {
   'manage.fact.phone': 'Telefon bestätigt',
   'manage.fact.phoneOwn': 'Telefon von der Person gewählt',
   'manage.fact.phoneOwnNote': 'Auf ihren Kontoseiten. Ein Abgleich oder ein Import lässt diese Nummer unverändert; hier können Sie sie weiterhin ändern.',
+  'manage.fact.languageOwn': 'Sprache von der Person gewählt',
+  'manage.fact.languageOwnNote': 'Auf ihren Kontoseiten. Ein Abgleich oder ein Import lässt diese Sprache unverändert; hier können Sie sie weiterhin ändern.',
   'manage.fact.picture': 'Bild',
   'manage.picture.alt': 'Bild von {name}',
   'manage.picture.note': 'Die Person hat es selbst auf den Kontoseiten gewählt. Niemand sonst kann eines setzen.',

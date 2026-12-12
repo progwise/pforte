@@ -8,6 +8,25 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+- **Account pages: a person chooses their language.** The account pages, the e-mails and the SMS come in the language
+  stored for a person, and a person could not change it: whoever was created without one had English, whatever their
+  application and their browser said. *Change language* on the Overview now lists the languages of the installation,
+  each in its own words. The choice holds wherever the person's language does, the sign-in pages included where the
+  application asks for no other, and it is recorded as `user.language.change`. What to know:
+  - **This update has a migration** (one column on `users`); run it with `pforte migrate`, or let
+    `MIGRATE_ON_START` do it.
+  - **A sync or an import no longer overwrites a language a person chose themselves**, as with a phone number the
+    person chose: `PUT /admin/users/by-email/{email}` ignores `language` for that person and applies the rest. A
+    source that should follow reads the new field `languageSetByUserAt` of a user. An administrator can still
+    change the language, in the administration or with `PATCH /admin/users/{id}`.
+  - **The account pages still do not follow the application** (`ui_locales`): the link to them takes no language.
+    That is the second half of [#109](https://github.com/progwise/pforte/issues/109) and is not decided.
+  - For an installation with a `locales` folder: the texts `account.profile.note` and
+    `account.profile.noteOwnPhone` changed, and new are `account.profile.changeLanguage`,
+    `account.language.title`, `account.language.help`, `account.language.label`, `account.language.save`,
+    `account.language.saved`, `account.language.invalid`, `manage.fact.languageOwn` and
+    `manage.fact.languageOwnNote`. A language you added yourself shows the new texts in English until its file has
+    them ([the account pages](docs/account.md)).
 - **The admin API says who locked a user, so a sync can tell its own lock from an administrator's.** A user said
   `status: "locked"` and nothing more. A sync that locks the people who are gone from its source and unlocks them when
   they are back could not tell its locks from one an administrator had set by hand, and lifted that one too at its

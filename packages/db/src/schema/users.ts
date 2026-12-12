@@ -33,6 +33,12 @@ export const users = pgTable(
     firstName: text().notNull(),
     lastName: text().notNull(),
     language: text().notNull().default('en'),
+    /**
+     * Set when the person chose the language themselves, on the account pages. From then on the language is theirs:
+     * a sync or an import that names another one leaves it alone (the upsert by e-mail address). An administrator
+     * can still correct it, and it stays the person's after that.
+     */
+    languageSetByUserAt: timestamptz(),
     status: userStatus().notNull().default('created'),
     isAdmin: boolean().notNull().default(false),
     /** Since when the user is locked. Empty for a user who is not. */

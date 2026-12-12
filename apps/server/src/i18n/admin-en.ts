@@ -98,6 +98,8 @@ export const adminEn = {
   'manage.fact.phone': 'Phone confirmed',
   'manage.fact.phoneOwn': 'Phone chosen by the person',
   'manage.fact.phoneOwnNote': 'On their account pages. A sync or an import leaves this number alone; you can still change it here.',
+  'manage.fact.languageOwn': 'Language chosen by the person',
+  'manage.fact.languageOwnNote': 'On their account pages. A sync or an import leaves this language alone; you can still change it here.',
   'manage.fact.picture': 'Picture',
   'manage.picture.alt': 'Picture of {name}',
   'manage.picture.note': 'The person chose it themselves on the account pages. Nobody else can set one.',

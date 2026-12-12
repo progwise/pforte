@@ -368,6 +368,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -444,6 +451,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",
@@ -883,6 +891,13 @@
                           "language": {
                             "type": "string"
                           },
+                          "languageSetByUserAt": {
+                            "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -959,6 +974,7 @@
                           "phoneSetByUserAt",
                           "picture",
                           "language",
+                          "languageSetByUserAt",
                           "status",
                           "lockedAt",
                           "lockedBy",
@@ -1312,6 +1328,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -1388,6 +1411,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",
@@ -1779,6 +1803,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -1855,6 +1886,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",
@@ -2670,7 +2702,7 @@
         "tags": [
           "Users"
         ],
-        "description": "Idempotent, so an hourly import can call it blindly. Updates names, phone and language; never the password, status or administrator rights. The `phone` of a person who chose their number themselves on the account pages (`phoneSetByUserAt`) is left as it is, whatever is given here: the number is theirs. With `claims`, replaces the values of exactly the claim types given (see PUT /users/{id}/claims). Writes nothing and says `unchanged` when nothing differs. Everything happens in one transaction: if a claim is invalid, the user is not created or changed either.\n\nWith `dryRun=true` the same checks and the same diff run, then everything is rolled back: nothing is written and no audit event is recorded. The answer says what would happen (`created`, `updated`, `unchanged`) and what would change, so a dry run cannot disagree with the real call.",
+        "description": "Idempotent, so an hourly import can call it blindly. Updates names, phone and language; never the password, status or administrator rights. The `phone` of a person who chose their number themselves on the account pages (`phoneSetByUserAt`) is left as it is, whatever is given here: the number is theirs. The same holds for the `language` of a person who chose it themselves (`languageSetByUserAt`). With `claims`, replaces the values of exactly the claim types given (see PUT /users/{id}/claims). Writes nothing and says `unchanged` when nothing differs. Everything happens in one transaction: if a claim is invalid, the user is not created or changed either.\n\nWith `dryRun=true` the same checks and the same diff run, then everything is rolled back: nothing is written and no audit event is recorded. The answer says what would happen (`created`, `updated`, `unchanged`) and what would change, so a dry run cannot disagree with the real call.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2823,6 +2855,13 @@
                             "language": {
                               "type": "string"
                             },
+                            "languageSetByUserAt": {
+                              "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "status": {
                               "type": "string",
                               "enum": [
@@ -2899,6 +2938,7 @@
                             "phoneSetByUserAt",
                             "picture",
                             "language",
+                            "languageSetByUserAt",
                             "status",
                             "lockedAt",
                             "lockedBy",
@@ -3082,6 +3122,13 @@
                         "language": {
                           "type": "string"
                         },
+                        "languageSetByUserAt": {
+                          "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -3158,6 +3205,7 @@
                         "phoneSetByUserAt",
                         "picture",
                         "language",
+                        "languageSetByUserAt",
                         "status",
                         "lockedAt",
                         "lockedBy",
@@ -6779,6 +6827,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -6855,6 +6910,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",
@@ -7312,6 +7368,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -7388,6 +7451,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",
@@ -7821,6 +7885,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -7897,6 +7968,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",
@@ -8357,6 +8429,13 @@
                         "language": {
                           "type": "string"
                         },
+                        "languageSetByUserAt": {
+                          "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -8433,6 +8512,7 @@
                         "phoneSetByUserAt",
                         "picture",
                         "language",
+                        "languageSetByUserAt",
                         "status",
                         "lockedAt",
                         "lockedBy",
@@ -8916,6 +8996,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -8992,6 +9079,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",
@@ -9838,6 +9926,13 @@
                     "language": {
                       "type": "string"
                     },
+                    "languageSetByUserAt": {
+                      "description": "When the person chose the language themselves, on the account pages. From then on `PUT /users/by-email/{email}` leaves the language alone.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -9914,6 +10009,7 @@
                     "phoneSetByUserAt",
                     "picture",
                     "language",
+                    "languageSetByUserAt",
                     "status",
                     "lockedAt",
                     "lockedBy",

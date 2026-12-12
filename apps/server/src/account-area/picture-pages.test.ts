@@ -72,7 +72,7 @@ describe.skipIf(!hasDatabase)('the picture of a person', () => {
 
       expect(page.body).toContain(`<dt>Picture</dt><dd>None<br><a href="${PAGE}">Add a picture</a></dd>`)
       expect(page.body).not.toContain('class="avatar"')
-      expect(page.body).toMatch(/only the (mobile number and the )?picture can be changed here\./)
+      expect(page.body).toMatch(/(only the language|the mobile number, the language) and the picture can be changed here\./)
     })
 
     it('shows the picture of the person who has one, and lets the page load it from pforte and from nowhere else', async () => {
