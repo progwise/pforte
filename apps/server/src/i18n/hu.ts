@@ -156,6 +156,8 @@ export const hu: Catalog = {
   'account.language.save': 'Nyelv mentése',
   'account.language.saved': 'A nyelvét elmentettük.',
   'account.language.invalid': 'Válasszon egyet a listában szereplő nyelvek közül.',
+  'account.language.unavailable': '{language} (itt nem érhető el)',
+  'account.language.unavailableNote': 'Az Ön nyelve: {language}. Ehhez itt nincsenek szövegek: az oldalak és az üzenetek más nyelven jutnak el Önhöz. Válasszon egy másikat. Ha ezt menti ({language}), az az Ön saját választásának számít, és a szervezete adataiból érkező későbbi javítás már nem érvényesül.',
   'account.phone.send': 'Megerősítés SMS-ben küldött kóddal',
   'account.phone.introSend': 'A {to} szám megerősítéséhez 6 számjegyű kódot küldünk rá SMS-ben. Miután megadta, a bejelentkezési kódok SMS-ben érkeznek.',
   'account.phone.intro': 'Adja meg az SMS-ben kapott 6 számjegyű kódot. A szám megerősítése után a bejelentkezési kódok SMS-ben érkeznek.',

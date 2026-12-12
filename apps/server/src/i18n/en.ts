@@ -159,6 +159,8 @@ export const en = {
   'account.language.save': 'Save language',
   'account.language.saved': 'Your language was saved.',
   'account.language.invalid': 'Choose one of the languages in the list.',
+  'account.language.unavailable': '{language} (not available here)',
+  'account.language.unavailableNote': 'Your language is {language}, and there are no texts in it here: pages and messages reach you in another language. Choose one of the others. If you save {language}, it counts as your own choice, and a later correction from the records of your organisation is no longer applied.',
   'account.phone.send': 'Confirm with a code by SMS',
   'account.phone.introSend': 'To confirm {to}, we send a 6-digit code to it by SMS. Once you have entered it, your sign-in codes come by SMS.',
   'account.phone.intro': 'Enter the 6-digit code from the SMS. Once the number is confirmed, your sign-in codes come by SMS.',
