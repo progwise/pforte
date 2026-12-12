@@ -51,6 +51,9 @@ describe.skipIf(!hasDatabase)('the administration: claim types', () => {
     expect(page).toContain('<h1>Claim types</h1>')
     expect(page).toMatch(/zz_team<\/a><\/td>\s*<td>The team<\/td>\s*<td><code>\^\[A-Z\]\{3\}\$<\/code><\/td>\s*<td>Several<\/td>\s*<td><a href="\/manage\/clients\/demo-web">demo-web<\/a>/)
     expect(page).toContain('aria-current="page">Claim types</a>')
+    // the form for a new one, with its button beside its heading and none below its fields
+    expect(page).toContain('<form method="post" action="/manage/claim-types">\n<div class="form-head"><h2>New claim type</h2><div class="buttons"><button type="submit">Create claim type</button></div></div>')
+    expect(page.split('<main')[1]!.match(/<button/g)).toHaveLength(1)
   })
 
   describe('creating', () => {
@@ -102,7 +105,14 @@ describe.skipIf(!hasDatabase)('the administration: claim types', () => {
     })
 
     it('shows it, and changes it', async () => {
-      expect((await get('/manage/claim-types/zz_team')).body).toContain('<h1>zz_team</h1>')
+      const page = (await get('/manage/claim-types/zz_team')).body
+      // "Cancel" and "Save" beside the name; deleting stays apart from them
+      expect(page).toContain(
+        '<form method="post" action="/manage/claim-types/zz_team">\n<div class="form-head"><h1>zz_team</h1><div class="buttons"><a class="button secondary" href="/manage/claim-types">Cancel</a> <button type="submit">Save</button></div></div>',
+      )
+      expect(page.match(/<h1>/g)).toHaveLength(1)
+      expect(page.split('<form ')[1]!.split('</form>')[0]).not.toContain('/delete')
+      expect(page).toContain('href="/manage/claim-types/zz_team/delete"')
 
       const saved = await follow(await post('/manage/claim-types/zz_team', { description: 'Team abbreviation', valuePattern: '', multiValued: 'on' }))
 

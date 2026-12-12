@@ -4,7 +4,7 @@ import { escapeHtml } from '../ui/pages.js'
 import { createCommon, jsonOf, lines, many, text, withAlert } from './common.js'
 import { MANAGE_PATH } from './constants.js'
 import type { ManageContext, ManageSession } from './context.js'
-import { badge, checkbox, checks, field, link, select, textarea } from './html.js'
+import { badge, checkbox, checks, field, formHead, link, select, textarea } from './html.js'
 
 const BASE = `${MANAGE_PATH}/clients`
 const SECTION = 'clients'
@@ -184,11 +184,12 @@ ${values.type === 'confidential' || creating ? `${checkbox({ id: 'pkce', label: 
 
   const newForm = (request: FastifyRequest, session: ManageSession, kind: 'application' | 'machine', values: ClientForm, errors: Record<string, string> = {}) => {
     const { t } = viewFor(request, session)
-    return `<h1>${escapeHtml(t(`manage.clientNew.${kind}`))}</h1>
-<p>${link(`${BASE}/new`, `← ${t('manage.clientNew.title')}`)} · ${link(BASE, t('manage.clients.back'))}</p>
-<div class="panel"><form class="fields stack" method="post" action="${BASE}?kind=${kind}">
+    return `<p>${link(`${BASE}/new`, `← ${t('manage.clientNew.title')}`)} · ${link(BASE, t('manage.clients.back'))}</p>
+<div class="panel"><form method="post" action="${BASE}?kind=${kind}">
+${formHead({ title: t(`manage.clientNew.${kind}`), level: 1, submit: t('manage.clientForm.create'), cancel: { href: BASE, label: t('manage.cancel') } })}
+<div class="fields stack">
 ${formFields(t, kind, values, errors, { creating: true })}
-<div class="submit"><button type="submit">${escapeHtml(t('manage.clientForm.create'))}</button></div>
+</div>
 </form></div>`
   }
 
@@ -275,7 +276,9 @@ ${formFields(t, kind, values, errors, { creating: true })}
     const kind = kindOf(client)
     const types = await api(request, session, { method: 'GET', url: '/claim-types' })
     if (types.statusCode === 401) return sessionEnded(reply)
-    const claimTypes = types.statusCode === 200 ? (types.json().items as { key: string; description: string }[]) : []
+    // A reading that failed is not "none": the page would say that there are no claim types, and offer none to assign.
+    if (types.statusCode !== 200) return failed(request, reply, session, SECTION, types)
+    const claimTypes = types.json().items as { key: string; description: string }[]
 
     const facts = `<dl class="facts">
 <dt>${escapeHtml(t('manage.client.fact.kind'))}</dt><dd>${kindBadge(t, kind)}</dd>
@@ -292,27 +295,27 @@ ${
 
     const editable = kind !== 'system'
     const settings = editable
-      ? `<h2>${escapeHtml(t('manage.client.settings'))}</h2>
-<div class="panel"><form class="fields stack" method="post" action="${hrefOf(client.clientId)}">
+      ? `<div class="panel"><form method="post" action="${hrefOf(client.clientId)}">
+${formHead({ title: t('manage.client.settings'), level: 2, submit: t('manage.clientForm.save') })}
+<div class="fields stack">
 ${formFields(t, kind as 'application' | 'machine', extra.form ?? formOf(client), extra.errors ?? {}, { creating: false })}
-<div class="submit"><button type="submit">${escapeHtml(t('manage.clientForm.save'))}</button></div>
+</div>
 </form></div>`
       : `<p class="flash">${escapeHtml(t('manage.client.system'))}</p>`
 
     const held = new Set(extra.claims ?? client.claimTypes)
     const claims =
       kind === 'application'
-        ? `<h2>${escapeHtml(t('manage.client.claims.title'))}</h2>
-<div class="panel">
+        ? claimTypes.length
+          ? `<div class="panel"><form method="post" action="${hrefOf(client.clientId)}/claim-types">
+${formHead({ title: t('manage.client.claims.title'), level: 2, submit: t('manage.client.claims.save') })}
 <p class="muted">${escapeHtml(t('manage.client.claims.help'))}</p>
-${
-  claimTypes.length
-    ? `<form method="post" action="${hrefOf(client.clientId)}/claim-types">
 ${checks({ legend: t('manage.client.claims.title'), name: 'claimType', choices: claimTypes.map((type) => ({ value: type.key, label: type.description ? `${type.key} (${type.description})` : type.key, checked: held.has(type.key) })) })}
-<p><button type="submit">${escapeHtml(t('manage.client.claims.save'))}</button></p>
-</form>`
-    : `<p class="muted">${escapeHtml(t('manage.client.claims.none'))}</p>`
-}
+</form></div>`
+          : `<div class="panel">
+${formHead({ title: t('manage.client.claims.title'), level: 2 })}
+<p class="muted">${escapeHtml(t('manage.client.claims.help'))}</p>
+<p class="muted">${escapeHtml(t('manage.client.claims.none'))}</p>
 </div>`
         : ''
 
