@@ -2,8 +2,9 @@
 
 Back-office staff run pforte from a web page at **`/manage`** of your pforte address (for example
 `https://id.example.com/manage`): finding people, locking them, resetting passwords, importing a list. It is made of plain
-server-rendered pages, with no JavaScript, in the same look as the sign-in pages (see
-[branding](branding-and-languages.md)), and it works on a tablet.
+server-rendered pages that work without JavaScript, in the same look as the sign-in pages (see
+[branding](branding-and-languages.md)), and it works on a tablet. One page, the list of users, runs a small
+[script](security.md#scripts) that spares clicks.
 
 ## Who can use it
 
@@ -66,9 +67,23 @@ administration ends with the button *Continue to Administration*. A second one, 
 
 **Users** (`/manage/users`) is where most of the work is.
 
-- **Find people** by name or e-mail, by status, and by the value of a claim (for example everybody with a certain partner
-  number). The search is a form that is also a link, so a search can be bookmarked or sent to a colleague. Long lists are
-  paged ("Next users").
+- **Find people** with the search field above the list: type a part of a name or of an e-mail address and press Enter
+  or the magnifier; emptying the field shows everybody again. Below it are the filters. **Status** narrows the list to
+  one status. The **claim** filter has three parts: the claim, the condition, and a value. *Set* finds everybody who
+  has the claim, *Not set* everybody who lacks it (for example the people who still need a partner number), and
+  *Equals* everybody who has exactly the value you type. A filter applies as soon as you choose it, a value shortly
+  after you stop typing.
+- **Sort and page.** The list shows the name with the e-mail address below it, the status and the last sign-in. The
+  headings sort it: by *Name* or *E-mail*, by *Status* (in the order not activated, active, locked, deactivated) or by
+  *Last sign-in*, and a second click turns the order around. The bar below the table says which users of how many you
+  are looking at, and has the number of users per page (10, 25, 50 or 100), the page, and the steps to the page
+  before and after. Filters and order apply to all users, not to the page you see. A new filter starts at the first
+  page and keeps the order and the page size.
+- **The address is the list.** Search, filters, order, page size and page are in the address of the page, so a list
+  can be bookmarked or sent to a colleague. The pages of a person carry it along: *Back to the list* on a person's
+  page, also after saving or an action, leads to the list as you left it, same filters, same order, same page, and
+  where it stood on the screen. Without JavaScript the list works too: the Enter key and the buttons send the filters,
+  and the way back leads to the row of the person.
 - **A person's page** shows their status, when they last signed in, when they were created, and whether e-mail and phone are
   confirmed. If the person chose their phone number themselves on the account pages, it says since when: a sync or an import
   leaves that number alone, and you can still change it in the profile ([whose number it is](sms.md#whose-number-it-is)). If the person gave themselves a [picture](account.md#a-picture), it is shown with the button *Remove picture*, for the picture that should not be there; nobody but the person can set one, and they can upload another afterwards. Below that is one form with the **profile** (names, e-mail, mobile phone, language, and whether they are an administrator)

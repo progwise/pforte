@@ -155,7 +155,7 @@ a sign-in with a code, not here.
   device. Where an account may have been taken over, the person or an administrator removes the passkeys they do not know.
 - **Without script** the page for adding one still opens: the button is disabled and the page says that this browser
   cannot create a passkey. It is the only page of the account pages that runs a script; see
-  [security measures](security.md#the-one-script).
+  [security measures](security.md#scripts).
 
 A passkey belongs to the host in `ISSUER`. **If that host changes, every passkey stops working**
 ([why](passkeys.md#the-address-of-pforte-binds-every-passkey)).
@@ -217,6 +217,6 @@ log says so at every start, as an error. To get the pages, register your applica
 - **Other websites** cannot post a form to the pages (the check described under
   [forms only from pforte's own pages](security.md#forms-only-from-pfortes-own-pages)), cannot read them (no answer
   carries a CORS header) and cannot put them in a frame. No script runs on them, with one exception: the page that
-  adds a passkey runs pforte's [one script](security.md#the-one-script), which makes no requests.
+  adds a passkey runs pforte's [script for passkeys](security.md#scripts), which makes no requests.
 
 The cookies are listed with the others under [security measures](security.md#cookies).

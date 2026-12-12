@@ -4,6 +4,7 @@ import { escapeHtml } from '../ui/pages.js'
 import { ADMIN_UI_CLIENT_ID, MANAGE_PATH } from './constants.js'
 import type { ManageContext, ManageSession } from './context.js'
 import { badge, field, link, select } from './html.js'
+import { backToList, withList } from './user-list-view.js'
 
 const BASE = `${MANAGE_PATH}/users`
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -48,11 +49,14 @@ const textKey = (name: ActionName) => name.replace(/-(\w)/g, (_, letter: string)
 
 const fullName = (user: Pick<ActionUser, 'firstName' | 'lastName' | 'email'>) => `${user.firstName} ${user.lastName}`.trim() || user.email
 
-/** The actions on the detail page of a user: a button for each that is possible in the status. */
-export const actionButtons = (user: ActionUser, t: (key: MessageKey) => string) => {
+/**
+ * The actions on the detail page of a user: a button for each that is possible in the status. `query` is what the
+ * page was asked with: the view of the list it was opened from, which every page of the user carries along.
+ */
+export const actionButtons = (user: ActionUser, t: (key: MessageKey) => string, query?: unknown) => {
   const buttons = (Object.keys(ACTIONS) as ActionName[])
     .filter((name) => (ACTIONS[name].from as readonly Status[]).includes(user.status))
-    .map((name) => link(`${BASE}/${user.id}/${name}`, t(ACTIONS[name].label), DANGEROUS.includes(name) ? 'button secondary' : 'button'))
+    .map((name) => link(withList(`${BASE}/${user.id}/${name}`, query), t(ACTIONS[name].label), DANGEROUS.includes(name) ? 'button secondary' : 'button'))
   return `<div class="actions">${buttons.join('\n')}</div>`
 }
 
@@ -65,7 +69,7 @@ export const registerUserActions = (app: FastifyInstance, ctx: ManageContext) =>
       .code(404)
       .type('text/html')
       .send(
-        page(request, reply, session, 'users', t('manage.notFound.title'), `<h1>${escapeHtml(t('manage.notFound.title'))}</h1>\n<p>${escapeHtml(t('manage.notFound.text'))}</p>\n<p>${link(BASE, t('manage.user.back'), 'button')}</p>`),
+        page(request, reply, session, 'users', t('manage.notFound.title'), `<h1>${escapeHtml(t('manage.notFound.title'))}</h1>\n<p>${escapeHtml(t('manage.notFound.text'))}</p>\n<p>${link(backToList(request.query), t('manage.user.back'), 'button')}</p>`),
       )
   }
 
@@ -109,11 +113,11 @@ export const registerUserActions = (app: FastifyInstance, ctx: ManageContext) =>
 
     const body = possible
       ? `<p>${escapeHtml(t(`manage.confirm.${key}.text` as MessageKey, values))}</p>
-<form class="fields" method="post" action="${BASE}/${user.id}/${name}">
+<form class="fields" method="post" action="${escapeHtml(withList(`${BASE}/${user.id}/${name}`, request.query))}">
 ${name === 'delete' ? field({ id: 'confirmEmail', type: 'email', label: t('manage.confirm.delete.type', values), value: problem?.typed ?? '', required: true }) : application}
-<div class="submit"><button type="submit">${escapeHtml(t(ACTIONS[name].label))}</button> ${link(`${BASE}/${user.id}`, t('manage.cancel'), 'button secondary')}</div>
+<div class="submit"><button type="submit">${escapeHtml(t(ACTIONS[name].label))}</button> ${link(withList(`${BASE}/${user.id}`, request.query), t('manage.cancel'), 'button secondary')}</div>
 </form>`
-      : `<p>${escapeHtml(t('manage.confirm.notPossible', values))}</p>\n<p>${link(`${BASE}/${user.id}`, t('manage.cancel'), 'button')}</p>`
+      : `<p>${escapeHtml(t('manage.confirm.notPossible', values))}</p>\n<p>${link(withList(`${BASE}/${user.id}`, request.query), t('manage.cancel'), 'button')}</p>`
 
     const html = page(request, reply, session, 'users', title, `<h1>${escapeHtml(title)}</h1>\n<div class="panel">${body}</div>`)
     return reply
@@ -178,22 +182,23 @@ ${name === 'delete' ? field({ id: 'confirmEmail', type: 'email', label: t('manag
       return confirmation(request, reply, session, user, action, { status: response.statusCode < 600 ? response.statusCode : 502, text: problemText(body), clientId: chosen })
     }
 
-    if (action === 'delete') return redirectWith(reply, BASE, { kind: 'ok', key: 'manage.flash.deleted', values: { name } })
+    // Whoever was deleted has no page to go back to: the list is next, as it was left.
+    if (action === 'delete') return redirectWith(reply, backToList(request.query), { kind: 'ok', key: 'manage.flash.deleted', values: { name } })
     const result = response.json()
     switch (action) {
       case 'lock':
-        return redirectWith(reply, `${BASE}/${user.id}`, { kind: 'ok', key: 'manage.flash.locked', values: { name } })
+        return redirectWith(reply, withList(`${BASE}/${user.id}`, request.query), { kind: 'ok', key: 'manage.flash.locked', values: { name } })
       case 'unlock':
-        return redirectWith(reply, `${BASE}/${user.id}`, { kind: 'ok', key: 'manage.flash.unlocked', values: { name } })
+        return redirectWith(reply, withList(`${BASE}/${user.id}`, request.query), { kind: 'ok', key: 'manage.flash.unlocked', values: { name } })
       case 'activate':
       case 'reactivate':
-        return redirectWith(reply, `${BASE}/${user.id}`, result.activation?.linkSent ? { kind: 'ok', key: 'manage.flash.activated', values: { email: user.email } } : { kind: 'ok', key: 'manage.flash.reactivated', values: { name } })
+        return redirectWith(reply, withList(`${BASE}/${user.id}`, request.query), result.activation?.linkSent ? { kind: 'ok', key: 'manage.flash.activated', values: { email: user.email } } : { kind: 'ok', key: 'manage.flash.reactivated', values: { name } })
       case 'deactivate':
-        return redirectWith(reply, `${BASE}/${user.id}`, { kind: 'ok', key: 'manage.flash.deactivated', values: { name } })
+        return redirectWith(reply, withList(`${BASE}/${user.id}`, request.query), { kind: 'ok', key: 'manage.flash.deactivated', values: { name } })
       case 'reset-password':
-        return redirectWith(reply, `${BASE}/${user.id}`, { kind: 'ok', key: 'manage.flash.resetSent', values: { name } })
+        return redirectWith(reply, withList(`${BASE}/${user.id}`, request.query), { kind: 'ok', key: 'manage.flash.resetSent', values: { name } })
       case 'end-sessions':
-        return redirectWith(reply, `${BASE}/${user.id}`, { kind: 'ok', key: 'manage.flash.endedSessions', values: { name, sessions: String(result.sessionsEnded), devices: String(result.devicesRevoked) } })
+        return redirectWith(reply, withList(`${BASE}/${user.id}`, request.query), { kind: 'ok', key: 'manage.flash.endedSessions', values: { name, sessions: String(result.sessionsEnded), devices: String(result.devicesRevoked) } })
     }
   })
 
@@ -207,8 +212,8 @@ ${name === 'delete' ? field({ id: 'confirmEmail', type: 'email', label: t('manag
     const response = await api(request, session, { method: 'DELETE', url: `/users/${id}/devices/${device}` })
     if (response.statusCode === 401) return sessionEnded(reply)
     if (response.statusCode === 404) return notFound(request, reply, session)
-    if (response.statusCode >= 400) return redirectWith(reply, `${BASE}/${id}`, { kind: 'error', text: problemText(response.json()) })
-    return redirectWith(reply, `${BASE}/${id}`, { kind: 'ok', key: 'manage.flash.deviceRevoked' })
+    if (response.statusCode >= 400) return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'error', text: problemText(response.json()) })
+    return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'ok', key: 'manage.flash.deviceRevoked' })
   })
 
   // --- Passkeys: removing one needs no confirmation either, the person signs in with password and code again
@@ -221,8 +226,8 @@ ${name === 'delete' ? field({ id: 'confirmEmail', type: 'email', label: t('manag
     const response = await api(request, session, { method: 'DELETE', url: `/users/${id}/passkeys/${passkey}` })
     if (response.statusCode === 401) return sessionEnded(reply)
     if (response.statusCode === 404) return notFound(request, reply, session)
-    if (response.statusCode >= 400) return redirectWith(reply, `${BASE}/${id}`, { kind: 'error', text: problemText(response.json()) })
-    return redirectWith(reply, `${BASE}/${id}`, { kind: 'ok', key: 'manage.flash.passkeyRemoved' })
+    if (response.statusCode >= 400) return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'error', text: problemText(response.json()) })
+    return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'ok', key: 'manage.flash.passkeyRemoved' })
   })
 
   // --- The picture: removing it needs no confirmation, the person can give themselves one again
@@ -234,9 +239,9 @@ ${name === 'delete' ? field({ id: 'confirmEmail', type: 'email', label: t('manag
     if (!UUID.test(id)) return notFound(request, reply, session)
     const response = await api(request, session, { method: 'DELETE', url: `/users/${id}/picture` })
     if (response.statusCode === 401) return sessionEnded(reply)
-    if (response.statusCode >= 400 && response.statusCode !== 404) return redirectWith(reply, `${BASE}/${id}`, { kind: 'error', text: problemText(response.json()) })
+    if (response.statusCode >= 400 && response.statusCode !== 404) return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'error', text: problemText(response.json()) })
     // No picture any more is what was asked for, whoever removed it.
-    return redirectWith(reply, `${BASE}/${id}`, { kind: 'ok', key: 'manage.flash.pictureRemoved' })
+    return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'ok', key: 'manage.flash.pictureRemoved' })
   })
 
   app.post<{ Params: { id: string } }>(`${BASE}/:id/devices-revoke-all`, async (request, reply) => {
@@ -247,8 +252,8 @@ ${name === 'delete' ? field({ id: 'confirmEmail', type: 'email', label: t('manag
     const response = await api(request, session, { method: 'DELETE', url: `/users/${id}/devices` })
     if (response.statusCode === 401) return sessionEnded(reply)
     if (response.statusCode === 404) return notFound(request, reply, session)
-    if (response.statusCode >= 400) return redirectWith(reply, `${BASE}/${id}`, { kind: 'error', text: problemText(response.json()) })
-    return redirectWith(reply, `${BASE}/${id}`, { kind: 'ok', key: 'manage.flash.devicesRevoked', values: { count: String(response.json().devicesRevoked) } })
+    if (response.statusCode >= 400) return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'error', text: problemText(response.json()) })
+    return redirectWith(reply, withList(`${BASE}/${id}`, request.query), { kind: 'ok', key: 'manage.flash.devicesRevoked', values: { count: String(response.json().devicesRevoked) } })
   })
 }
 
@@ -345,11 +350,11 @@ ${
 ${deviceItems
   .map(
     (device) => `<tr><td>${escapeHtml(device.userAgent ?? t('manage.devices.unknown'))}</td><td>${time(device.lastSeenAt)}</td><td>${time(device.expiresAt)}</td>
-<td><form method="post" action="${BASE}/${user.id}/devices/${device.id}/revoke"><button type="submit" class="secondary">${escapeHtml(t('manage.devices.revoke'))}</button></form></td></tr>`,
+<td><form method="post" action="${escapeHtml(withList(`${BASE}/${user.id}/devices/${device.id}/revoke`, request.query))}"><button type="submit" class="secondary">${escapeHtml(t('manage.devices.revoke'))}</button></form></td></tr>`,
   )
   .join('\n')}
 </tbody></table></div>
-<form method="post" action="${BASE}/${user.id}/devices-revoke-all"><button type="submit" class="secondary">${escapeHtml(t('manage.devices.revokeAll'))}</button></form>`
+<form method="post" action="${escapeHtml(withList(`${BASE}/${user.id}/devices-revoke-all`, request.query))}"><button type="submit" class="secondary">${escapeHtml(t('manage.devices.revokeAll'))}</button></form>`
     : `<p class="muted">${escapeHtml(t('manage.devices.none'))}</p>`
 }
 </div>`
@@ -368,7 +373,7 @@ ${
 ${passkeyItems
   .map(
     (passkey) => `<tr><td>${escapeHtml(passkey.label ?? t('manage.passkeys.unknown'))}${passkey.synced ? ` ${badge('synced', t('manage.passkeys.synced'))}` : ''}</td><td>${time(passkey.createdAt)}</td><td>${passkey.lastUsedAt ? time(passkey.lastUsedAt) : escapeHtml(t('manage.passkeys.never'))}</td>
-<td><form method="post" action="${BASE}/${user.id}/passkeys/${passkey.id}/remove"><button type="submit" class="secondary">${escapeHtml(t('manage.passkeys.remove'))}</button></form></td></tr>`,
+<td><form method="post" action="${escapeHtml(withList(`${BASE}/${user.id}/passkeys/${passkey.id}/remove`, request.query))}"><button type="submit" class="secondary">${escapeHtml(t('manage.passkeys.remove'))}</button></form></td></tr>`,
   )
   .join('\n')}
 </tbody></table></div>`

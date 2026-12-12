@@ -8,6 +8,35 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+- **Administration: the list of users can be searched, filtered, sorted and paged, and the way back from a user leads to
+  where you were.** The list said little about where in a result you were, a claim could only be filtered by an exact
+  value, and opening a user lost the search. Now a search field is above the list; below it the status and a claim
+  filter with the conditions *Set*, *Not set* and *Equals*; the headings sort by name, e-mail, status and last sign-in
+  in both directions; and a bar below the table says which users of how many are shown, with 10, 25, 50 or 100 per
+  page, the page, and the steps back and forth. Filters and order apply to all users before the page is cut out.
+  Everything the list shows is in its address, and the pages of a user carry it along: *Back to the list* leads to
+  the same filters, order and page, also after saving or an action, and the list stands where it stood. What to know:
+  - **The list of users now runs a script**, the second of pforte's pages after the one for passkeys: one file served
+    by pforte, allowed in the policy of that one page by its exact address, making no requests. It applies a filter
+    when it is chosen, keeps the cursor in its field and puts the list back where it stood. Every other page of the
+    administration keeps the policy without script, and the list works with the script blocked: the Enter key and
+    the buttons send the filters, and the way back leads to the row of the user
+    ([the scripts](docs/security.md#scripts)).
+  - **The list starts with ten users, sorted by name**, where it showed 25 in the order they were created. An
+    address of the old list still works: `claimType` with `claimValue` is read as *Equals*; `cursor` is ignored.
+  - **In the admin API, `GET /admin/users` has more filters and a second way to page.** `claimSet=<type>` and
+    `claimNotSet=<type>` find who has or lacks a claim. With `page` (and `sort`, `order`) the answer is a numbered
+    page of the sorted list with `total`, the number of users the filters match. Paging with `cursor` is as it was,
+    and is still the way to read everybody; the two cannot be combined.
+  - **Nothing needs doing.** For an installation with a `locales` folder: the texts `manage.users.search`,
+    `manage.users.claimAny`, `manage.users.claimValue` and `manage.users.find` changed, `manage.users.more` is not
+    shown any more (a file that replaces it still loads), and new are `manage.users.searchLabel`,
+    `manage.users.filters`, `manage.users.claimMode`, `manage.users.claimSet`, `manage.users.claimNotSet`,
+    `manage.users.claimEquals`, `manage.users.claimValueHint`, `manage.users.sortAscending`,
+    `manage.users.sortDescending`, `manage.users.pages`, `manage.users.perPage`, `manage.users.range`,
+    `manage.users.page`, `manage.users.pageNumber`, `manage.users.pageOf`, `manage.users.previous`,
+    `manage.users.next`, `manage.users.show` and `manage.user.backToList`
+    ([the administration](docs/administration.md#users), [#136](https://github.com/progwise/pforte/issues/136)).
 - **Administration: a new user can be given claims, and a user's page has one button to save.** The form for a new user
   had no field for claims, and the user's page had two forms: *Save* sent the profile alone, what was typed into the
   claims was dropped without a word, and the page said "Nothing was changed." Both pages now have the same form with

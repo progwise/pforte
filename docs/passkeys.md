@@ -71,7 +71,7 @@ passkeys. The path and the port may change, the host may not.
 - **No attestation:** pforte does not ask which make of device it is and keeps nothing that identifies the device.
 - **Twenty per person.**
 
-How answers are checked, how often a question may be answered, and what the one script of the pages does is in
+How answers are checked, how often a question may be answered, and what the script of these pages does is in
 [security measures](security.md#passkeys).
 
 ## Not included

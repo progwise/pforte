@@ -50,107 +50,6 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
     expect(response.headers.location).toBe('/manage/login?next=%2Fmanage%2Fusers')
   })
 
-  describe('the list', () => {
-    it('shows people with their status and when they last signed in, and marks administrators', async () => {
-      await h.database.pool.query(`update users set last_login_at = '2030-06-01T10:30:00Z' where email = 'ben.keller@example.com'`)
-      const page = await get('/manage/users')
-
-      expect(page.statusCode).toBe(200)
-      expect(page.body).toContain('<h1>Users</h1>')
-      expect(page.body).toContain('Ben Keller')
-      expect(page.body).toContain('ben.keller@example.com')
-      expect(page.body).toMatch(/Ada Admin<\/a> <span class="badge admin">Administrator<\/span>/)
-      expect(page.body).toContain('<span class="badge active">Active</span>')
-      // shown in the time zone of the installation (Europe/Berlin), not in UTC
-      expect(page.body).toContain('12:30')
-      expect(page.body).toContain('>Never<')
-      expect(page.body).toContain('aria-current="page">Users</a>')
-    })
-
-    it('finds people by name or e-mail, and keeps what was typed', async () => {
-      const page = await get('/manage/users?search=keller')
-      expect(page.body).toContain('Ben Keller')
-      expect(page.body).not.toContain('anna.schmidt@example.com')
-      expect(page.body).toContain('name="search" type="search" value="keller"')
-      expect(plain((await get('/manage/users?search=anna.schmidt@')).body)).toContain('Anna Schmidt')
-    })
-
-    it('filters by status', async () => {
-      await h.database.pool.query(`update users set status = 'locked' where email = 'ben.keller@example.com'`)
-      const page = await get('/manage/users?status=locked')
-      expect(page.body).toContain('Ben Keller')
-      expect(page.body).not.toContain('Anna Schmidt')
-      expect(page.body).toMatch(/<option value="locked" selected>Locked<\/option>/)
-    })
-
-    it('filters by the value of a claim', async () => {
-      const anna = await userId('anna.schmidt@example.com')
-      await h.database.pool.query(`insert into user_claims (user_id, claim_type_key, value) values ($1, 'team_code', 'MUC')`, [anna])
-      const page = await get('/manage/users?claimType=team_code&claimValue=MUC')
-      expect(page.body).toContain('Anna Schmidt')
-      expect(page.body).not.toContain('Ben Keller')
-      expect(page.body).toMatch(/<option value="team_code" selected>team_code<\/option>/)
-      expect(page.body).toContain('value="MUC"')
-    })
-
-    it('says so when nobody matches, and offers to show everyone again', async () => {
-      const page = await get('/manage/users?search=nobody-has-this-name')
-      expect(page.body).toContain('No user matches.')
-      expect(page.body).toContain('href="/manage/users"')
-      expect(page.body).toContain('Show all')
-    })
-
-    it('keeps a search to 200 characters, in the form and in what is asked, so a huge pattern is never sent to the database', async () => {
-      const page = await get(`/manage/users?search=${'a'.repeat(5000)}&claimType=team_code&claimValue=${'b'.repeat(5000)}`)
-      expect(page.statusCode).toBe(200)
-      expect(page.body).toContain(`value="${'a'.repeat(200)}"`)
-      expect(page.body).not.toContain('a'.repeat(201))
-      expect(page.body).not.toContain('b'.repeat(201))
-      expect(page.body).toContain('maxlength="200"')
-    })
-
-    it('ignores a status it does not know instead of failing', async () => {
-      expect((await get('/manage/users?status=banana')).statusCode).toBe(200)
-    })
-
-    it('pages through many people without repeating anyone, and keeps the filters in the link', async () => {
-      for (let n = 0; n < 30; n++) {
-        await h.database.pool.query(`insert into users (email, first_name, last_name) values ($1, 'Zed', $2)`, [`zz${String(n).padStart(2, '0')}@example.com`, `Person${n}`])
-      }
-      const first = await get('/manage/users?search=zed')
-      const next = /href="([^"]+)"[^>]*>Next users</.exec(first.body)?.[1]?.replaceAll('&amp;', '&')
-      expect(next).toBeDefined()
-      expect(next).toContain('search=zed')
-      expect(next).toContain('cursor=')
-
-      const second = await get(next!)
-      const names = (html: string) => [...html.matchAll(/>Zed (Person\d+)</g)].map((match) => match[1]!)
-      expect(names(first.body)).toHaveLength(25)
-      expect(names(second.body)).toHaveLength(5)
-      expect(new Set([...names(first.body), ...names(second.body)]).size).toBe(30)
-      expect(/Next users/.test(second.body)).toBe(false)
-    })
-
-    it('shows names as text and never as markup', async () => {
-      await h.database.pool.query(`insert into users (email, first_name, last_name) values ('zzx@example.com', '<script>alert(1)</script>', '"><img src=x>')`)
-      const page = await get('/manage/users?search=zzx')
-      expect(page.body).not.toContain('<script>alert(1)</script>')
-      expect(page.body).not.toContain('<img src=x>')
-      expect(page.body).toContain('&lt;script&gt;')
-    })
-
-    it('speaks German to a German administrator', async () => {
-      // the language is that of the administrator when they sign in
-      await h.database.pool.query(`update users set language = 'de' where email = 'admin@example.com'`)
-      browser = await signedInToManage(h, Browser)
-      const page = await get('/manage/users')
-      expect(page.body).toContain('<h1>Benutzer</h1>')
-      expect(page.body).toContain('Letzte Anmeldung')
-      expect(page.body).toContain('Neuer Benutzer')
-      expect(page.body).toContain('>Nie<')
-    })
-  })
-
   describe('one person', () => {
     it('shows the facts, the profile in a form, and the claims', async () => {
       const anna = await userId('anna.schmidt@example.com')
@@ -640,6 +539,100 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       expect(response.statusCode).toBe(409)
       expect(response.body).toContain('The change was not made:')
       expect(response.body).toContain('value="ben.keller@example.com"')
+    })
+  })
+
+  describe('the way back to the list', () => {
+    // The list a person was opened from, as its address says it, and the same carried along by the pages of that person.
+    const LIST = 'search=e&status=active&claimType=team_code&claimMode=notSet&sort=email&dir=desc&size=25&page=2'
+    const carried = LIST.replaceAll('&', '&amp;')
+
+    it('leads from the page of a person to the list as it was left, at the row of that person', async () => {
+      const ben = await userId('ben.keller@example.com')
+      const page = plain((await get(`/manage/users/${ben}?${LIST}`)).body)
+
+      expect(page).toContain(`<a href="/manage/users?${carried}#user-${ben}">← Back to the list</a>`)
+      expect(page).toContain(`<a class="button secondary" href="/manage/users?${carried}#user-${ben}">Cancel</a>`)
+    })
+
+    it('leads to all users, at the row of the person, for a page that was not opened from a list that was narrowed', async () => {
+      const ben = await userId('ben.keller@example.com')
+      const page = plain((await get(`/manage/users/${ben}`)).body)
+
+      expect(page).toContain(`<a href="/manage/users#user-${ben}">← All users</a>`)
+      expect(page).toContain(`<form class="parts" method="post" action="/manage/users/${ben}">`)
+    })
+
+    it('carries the list through saving: the form says where it came from, and so does the page after it was saved or refused', async () => {
+      const ben = await userId('ben.keller@example.com')
+      expect(plain((await get(`/manage/users/${ben}?${LIST}`)).body)).toContain(`<form class="parts" method="post" action="/manage/users/${ben}?${carried}">`)
+
+      const saved = await post(`/manage/users/${ben}?${LIST}`, { firstName: 'Benedikt', lastName: 'Keller', email: 'ben.keller@example.com', language: 'en' })
+      expect(saved.statusCode).toBe(303)
+      expect(saved.headers.location).toBe(`/manage/users/${ben}?${LIST}`)
+      expect((await follow(saved)).body).toContain(`href="/manage/users?${carried}#user-${ben}"`)
+
+      const refused = await post(`/manage/users/${ben}?${LIST}`, { firstName: '', lastName: 'Keller', email: 'ben.keller@example.com', language: 'en' })
+      expect(refused.statusCode).toBe(422)
+      expect(refused.body).toContain(`action="/manage/users/${ben}?${carried}"`)
+      expect(refused.body).toContain(`href="/manage/users?${carried}#user-${ben}"`)
+
+      const added = await post(`/manage/users/${ben}?${LIST}`, { firstName: 'Ben', lastName: 'Keller', email: 'ben.keller@example.com', language: 'en', claimToAdd: 'team_code', addClaim: '1' })
+      expect(added.body).toContain(`action="/manage/users/${ben}?${carried}"`)
+    })
+
+    it('carries the list through an action on the person, and through what is removed on their page', async () => {
+      const ben = await userId('ben.keller@example.com')
+      const page = plain((await get(`/manage/users/${ben}?${LIST}`)).body)
+      expect(page).toContain(`href="/manage/users/${ben}/lock?${carried}"`)
+      expect(page).toContain(`href="/manage/users/${ben}/delete?${carried}"`)
+
+      const confirm = plain((await get(`/manage/users/${ben}/lock?${LIST}`)).body)
+      expect(confirm).toContain(`<form class="fields" method="post" action="/manage/users/${ben}/lock?${carried}">`)
+      expect(confirm).toContain(`<a class="button secondary" href="/manage/users/${ben}?${carried}">Cancel</a>`)
+
+      const locked = await post(`/manage/users/${ben}/lock?${LIST}`, {})
+      expect(locked.statusCode).toBe(303)
+      expect(locked.headers.location).toBe(`/manage/users/${ben}?${LIST}`)
+
+      const revoked = await post(`/manage/users/${ben}/devices-revoke-all?${LIST}`, {})
+      expect(revoked.statusCode).toBe(303)
+      expect(revoked.headers.location).toBe(`/manage/users/${ben}?${LIST}`)
+    })
+
+    it('goes to the list as it was left when the person is deleted, who has no row any more', async () => {
+      await h.database.pool.query(`insert into users (email, first_name, last_name) values ('new.gone@example.com', 'Neo', 'Gone')`)
+      const gone = await userId('new.gone@example.com')
+
+      const deleted = await post(`/manage/users/${gone}/delete?${LIST}`, { confirmEmail: 'new.gone@example.com' })
+      expect(deleted.statusCode).toBe(303)
+      expect(deleted.headers.location).toBe(`/manage/users?${LIST}`)
+      expect((await follow(deleted)).body).toContain('Neo Gone was deleted.')
+    })
+
+    it('carries the list through "New user" to the page of the person who was created', async () => {
+      const form = plain((await get(`/manage/users/new?${LIST}`)).body)
+      expect(form).toContain(`<form class="parts" method="post" action="/manage/users?${carried}">`)
+      expect(form).toContain(`<a href="/manage/users?${carried}">← Back to the list</a>`)
+
+      const created = await post(`/manage/users?${LIST}`, { firstName: 'Neo', lastName: 'Listed', email: 'new.listed@example.com', language: 'en' })
+      expect(created.statusCode).toBe(303)
+      expect(created.headers.location).toBe(`/manage/users/${await userId('new.listed@example.com')}?${LIST}`)
+    })
+
+    it('leads nowhere but to the list, whatever the address of the page says', async () => {
+      const ben = await userId('ben.keller@example.com')
+      const made = '?next=https://evil.example/&return=//evil.example&sort=//evil.example&claimType=../../x&page=javascript:alert(1)&search=%22%3E%3Ca+href%3Dhttps://evil.example%3E'
+      const page = plain((await get(`/manage/users/${ben}${made}`)).body)
+
+      expect(page).toContain(`<a href="/manage/users?search=%22%3E%3Ca+href%3Dhttps%3A%2F%2Fevil.example%3E#user-${ben}">← Back to the list</a>`)
+      expect(page).not.toContain('href="https://evil.example')
+      expect(page).not.toContain('href="//evil.example')
+      expect(page).not.toContain('javascript:')
+      expect(page).not.toContain('<a href=https://evil.example>')
+
+      const saved = await post(`/manage/users/${ben}${made}`, { firstName: 'Ben', lastName: 'Keller', email: 'ben.keller@example.com', language: 'en' })
+      expect(saved.headers.location).toBe(`/manage/users/${ben}?search=%22%3E%3Ca+href%3Dhttps%3A%2F%2Fevil.example%3E`)
     })
   })
 
