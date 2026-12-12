@@ -155,11 +155,23 @@ alone:
 ```
 
 `lockedBy.type` is `client` for an application that calls the API, with its `client_id` as the `id`, and `user` for a person
-in the administration, with the id of that administrator. A run unlocks where `type` is `client` and `id` is its own
-`client_id`, and leaves every other lock alone. Both fields are `null` for a user who is not locked. `lockedBy` is also `null`
-for a lock that is older than the field and that the audit log does not know: read that as "not mine". The fields say what
-holds now, so a lock an administrator sets after somebody lifted the run's lock by hand is the administrator's. The history
-is in the [audit log](audit-log.md). The command line import locks and does not unlock.
+in the administration, with the id of that administrator. Both fields are `null` for a user who is not locked. `lockedBy` is
+also `null` for a lock that is older than the field and that the audit log does not know: read that as "not mine". The fields
+say what holds now, so a lock an administrator sets after somebody lifted the run's lock by hand is the administrator's. The
+history is in the [audit log](audit-log.md).
+
+Three things make the rule hold in a run:
+
+- **Unlock with the lock you read.** Between the reading of a run and its call, an administrator can lift the run's lock and
+  set one of their own. `POST /admin/users/{id}/unlock` with `{ "ifOwnLockAt": "<lockedAt as you read it>" }` lifts the lock
+  only if it is still that one and yours. Otherwise pforte answers `409` and changes nothing.
+- **Unlock only whom you brought up to date.** A person whose row pforte rejected, for a claim that does not fit, still has
+  the claims from before they were gone. Unlocked, they would have rights the source may have meant to take away. They stay
+  locked until their row is accepted.
+- **Look at every answer.** A lock or an unlock that pforte refused is something the operator of the run has to hear of: end
+  the run with an error.
+
+The command line import locks and does not unlock.
 
 ## A script to start from
 
@@ -211,34 +223,53 @@ const call = async (method, path, body) => {
 }
 
 // 1. Create or update everybody. The call is idempotent: it says "unchanged" when nothing differs.
+//    Whoever is locked by this script and was brought up to date just now is back. Somebody whose row was
+//    rejected is not: they stay locked, with the claims they had. A lock somebody else set, an administrator
+//    for example, is not this script's to lift.
 const counts = { created: 0, updated: 0, unchanged: 0, rejected: 0 }
+const back = []
 for (const { email, ...person } of people) {
   const { status, body } = await call('PUT', `/users/by-email/${encodeURIComponent(email)}`, person)
-  if (status === 200 || status === 201) counts[body.outcome]++
-  else if (status === 400) { counts.rejected++; console.log(`Rejected ${email}:`, body.errors?.map((error) => `${error.path}: ${error.message}`).join('; ') ?? body.detail) }
+  if (status === 200 || status === 201) {
+    counts[body.outcome]++
+    if (body.user.lockedBy?.type === 'client' && body.user.lockedBy.id === clientId) back.push(body.user)
+  } else if (status === 400) { counts.rejected++; console.log(`Rejected ${email}:`, body.errors?.map((error) => `${error.path}: ${error.message}`).join('; ') ?? body.detail) }
   else throw new Error(`${email}: HTTP ${status} ${body.detail}`)
 }
 console.log(counts)
 
-// 2. Find the people who are no longer in the source, and the ones who are back and whom this script locked.
-//    A lock somebody else set, an administrator for example, is not this script's to lift.
+// 2. Find the people who are no longer in the source.
 const known = new Set(people.map((person) => person.email.toLowerCase()))
 const gone = []
-const back = []
 for (let cursor; ; ) {
   const { body } = await call('GET', `/users?limit=200${cursor ? `&cursor=${cursor}` : ''}`)
   gone.push(...body.items.filter((user) => !user.isAdmin && ['created', 'active'].includes(user.status) && !known.has(user.email.toLowerCase())))
-  back.push(...body.items.filter((user) => user.lockedBy?.type === 'client' && user.lockedBy.id === clientId && known.has(user.email.toLowerCase())))
   if (!(cursor = body.nextCursor)) break
 }
 console.log(`${gone.length} people are not in the source, ${back.length} are back`)
 
-// 3. Unlock the ones who are back, and lock the ones who are gone, unless that would be too many (a cut-off list is the usual reason).
+// 3. Unlock the ones who are back, and lock the ones who are gone, unless that would be too many (a cut-off list
+//    is the usual reason). Every call is checked: one that pforte refused is reported, and the run ends with an error.
 if (process.argv.includes('--lock-missing')) {
-  for (const user of back) await call('POST', `/users/${user.id}/unlock`)
+  const done = { unlocked: 0, locked: 0 }
+  const refused = []
+  for (const user of back) {
+    // Only the lock that was read: pforte answers 409 when it was lifted since, or replaced by somebody else's.
+    const { status, body } = await call('POST', `/users/${user.id}/unlock`, { ifOwnLockAt: user.lockedAt })
+    if (status === 200) done.unlocked++
+    else refused.push(`unlock ${user.email}: HTTP ${status} ${body.detail}`)
+  }
   if (gone.length / (gone.length + known.size) > MAX_LOCKED_PERCENT / 100) throw new Error('Too many to lock: is the list complete?')
-  for (const user of gone) await call('POST', `/users/${user.id}/lock`)
-  console.log(`Unlocked ${back.length}, locked ${gone.length}`)
+  for (const user of gone) {
+    const { status, body } = await call('POST', `/users/${user.id}/lock`)
+    if (status === 200) done.locked++
+    else refused.push(`lock ${user.email}: HTTP ${status} ${body.detail}`)
+  }
+  console.log(done)
+  if (refused.length > 0) {
+    console.error(`Not done:\n${refused.join('\n')}`)
+    process.exitCode = 1
+  }
 }
 ```
 
