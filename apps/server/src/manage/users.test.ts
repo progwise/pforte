@@ -143,6 +143,28 @@ describe.skipIf(!hasDatabase)('the administration: users', () => {
       }
     })
 
+    it('says that something went wrong when the claims or the claim types cannot be read, and shows no person without claims', async () => {
+      const anna = await userId('anna.schmidt@example.com')
+      await h.database.pool.query(`insert into user_claims (user_id, claim_type_key, value) values ($1, 'team_code', 'MUC')`, [anna])
+
+      for (const table of ['claim_types', 'user_claims']) {
+        await h.database.pool.query(`alter table ${table} rename to ${table}_away`)
+        try {
+          for (const address of [`/manage/users/${anna}`, ...(table === 'claim_types' ? ['/manage/users/new'] : [])]) {
+            const page = await get(address)
+
+            expect(page.statusCode, `${address} without ${table}`).toBe(500)
+            expect(page.body).toContain('<h1>Something went wrong</h1>')
+            expect(page.body).not.toContain('<form class="parts"')
+            expect(page.body).not.toContain('No claims added.')
+          }
+        } finally {
+          await h.database.pool.query(`alter table ${table}_away rename to ${table}`)
+        }
+      }
+      expect((await get(`/manage/users/${anna}`)).body).toContain('name="claim_team_code" type="text" value="MUC"')
+    })
+
     it('answers not found for somebody who does not exist, or an address that is not an id', async () => {
       for (const id of ['018f0000-0000-7000-8000-000000000000', 'not-an-id', '12345']) {
         const page = await get(`/manage/users/${id}`)
