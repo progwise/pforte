@@ -200,6 +200,8 @@ migrations that add columns to a user. It changed none of the provider's endpoin
 a password and a code, and no dependency. Two things reach the sign-in page. The stylesheet that all pages share changed
 with the forms and the list of the administration, so the hash in the page's `style-src` is another one. And the script
 for passkeys is served by code that the list of users shares now; the script and its `script-src` directive are unchanged.
+0.5.1, also without a run, added one optional parameter to the list of users of the admin API (`include=claims`) and
+changed nothing else: the suite does not call the admin API.
 
 The suite signs in with a password and a code and uses the endpoints of the provider. It does not use passkeys, the account
 pages, the administration, an activation or a password reset, so a run says nothing about those; they have tests of their own.
