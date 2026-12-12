@@ -8,6 +8,8 @@ The entry of a release becomes the text of its GitHub release. Changes that are 
 
 ## Unreleased
 
+## 0.5.1 (2026-12-12)
+
 **Before you update:** nothing to do. This release has no migration, no new or changed setting and no new texts for a
 `locales` folder. The admin API has one new, optional parameter; an answer without it is as it was, and what
 applications receive is unchanged.
