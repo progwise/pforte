@@ -171,6 +171,21 @@ describe.skipIf(!hasDatabase)('the administration: the list of users', () => {
       expect(gone.body).not.toContain('no_such_claim')
     })
 
+    it('says that something went wrong when the claim types cannot be read, and shows no list that is narrowed by less than its address says', async () => {
+      await h.database.pool.query('alter table claim_types rename to claim_types_away')
+      try {
+        const page = await get('/manage/users?search=zed&claimType=team_code&claimMode=notSet')
+
+        expect(page.statusCode).toBe(500)
+        expect(page.body).toContain('<h1>Something went wrong</h1>')
+        expect(zeds(page.body)).toEqual([])
+        expect(page.body).not.toContain('<form class="filters"')
+      } finally {
+        await h.database.pool.query('alter table claim_types_away rename to claim_types')
+      }
+      expect(range((await get('/manage/users?search=zed&claimType=team_code&claimMode=notSet')).body)).toBe('1–10 of 15')
+    })
+
     it('says so when nobody matches, offers to show everyone again, and has no pages then', async () => {
       const page = await get('/manage/users?search=nobody-has-this-name&sort=email&size=25')
       expect(page.body).toContain('<td class="empty" colspan="3">No user matches. <a href="/manage/users?sort=email&amp;size=25">Show all</a></td>')
