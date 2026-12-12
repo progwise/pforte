@@ -135,7 +135,10 @@ and there is no button.
 Locking is the safe answer: it ends their sessions and they cannot sign in, and `POST /admin/users/{id}/unlock` brings them back.
 `deactivate` is for somebody who has left for good, and `DELETE /admin/users/{id}` removes the person (the audit log keeps who they
 were). To find who is gone, list the people and compare. `GET /admin/users` is paged: pass `nextCursor` as `cursor`, 200 at most per
-page, and filter with `search`, `status` and `claim=partner_no:12345`.
+page, and filter with `search`, `status`, `claim=partner_no:12345` (who has this value), `claimSet=partner_no` (who has any)
+and `claimNotSet=partner_no` (who has none). Read everybody with the cursor: the numbered pages of the same call (`page`,
+`sort`, `order`, with a `total`) are for looking through a list, and somebody who is created or changed between two of them
+can come twice or not at all.
 
 Two rules keep a bad run from doing harm: **never lock administrators** (the API refuses to take the last active administrator away
 anyway), and **refuse to lock more than a small share of everybody**. A list that was cut off, or an empty one, would otherwise lock

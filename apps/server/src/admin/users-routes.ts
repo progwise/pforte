@@ -6,10 +6,12 @@ import {
   findUserById,
   getUserClaims,
   listUsers,
+  listUsersPage,
   removePicture,
   type RequestContext,
   setUserClaims,
   updateUser,
+  USER_SORTS,
 } from '@progwise/pforte-db/admin'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
@@ -153,31 +155,55 @@ export const usersRoutes =
         schema: {
           tags: ['Users'],
           summary: 'List users',
-          description: 'Newest last. Pass `nextCursor` as `cursor` to get the following page.',
-          querystring: z.object({
-            search: z.string().trim().min(1).max(200).optional(),
-            status: z.enum(USER_STATUSES).optional(),
-            claim: z
-              .string()
-              .regex(/^[^:]+:.+$/, 'Use claim=<type>:<value>, e.g. partner_no:00892')
-              .max(300)
-              .optional(),
-            cursor: z.uuid().optional(),
-            limit: z.coerce.number().int().min(1).max(200).default(50),
-          }),
-          response: { 200: z.object({ items: z.array(userSchema), nextCursor: z.uuid().optional() }), ...ERROR_RESPONSES },
+          description:
+            'There are two ways to page. To read everybody, as a sync does: newest last, and `nextCursor` of one answer is the ' +
+            '`cursor` of the next call. A user who is created in between is not missed and nobody comes twice.\n\n' +
+            'To look through the users, as the administration does: give `page` (1 is the first), and `sort` and `order` if the ' +
+            'order should not be by name. The answer then has `total`, the number of users the filters match, and no ' +
+            '`nextCursor`. Filters and order apply to all users before the page is cut out. Names and addresses are ordered ' +
+            'without regard to upper and lower case, `status` in the order created, active, locked, deactivated, and with ' +
+            '`lastLoginAt` somebody who never signed in comes before everybody who did. A page past the last is empty. ' +
+            '`cursor` cannot be combined with `page`, `sort` or `order`.\n\n' +
+            'The filters work with both and have to hold together: `search` finds a part of the name or the e-mail address, ' +
+            '`claim=<type>:<value>` the users who have this value, `claimSet=<type>` those who have any value of the claim type ' +
+            'and `claimNotSet=<type>` those who have none.',
+          querystring: z
+            .object({
+              search: z.string().trim().min(1).max(200).optional(),
+              status: z.enum(USER_STATUSES).optional(),
+              claim: z
+                .string()
+                .regex(/^[^:]+:.+$/, 'Use claim=<type>:<value>, e.g. partner_no:00892')
+                .max(300)
+                .optional(),
+              claimSet: z.string().min(1).max(100).optional(),
+              claimNotSet: z.string().min(1).max(100).optional(),
+              cursor: z.uuid().optional(),
+              page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+              sort: z.enum(USER_SORTS).optional(),
+              order: z.enum(['asc', 'desc']).optional(),
+              limit: z.coerce.number().int().min(1).max(200).default(50),
+            })
+            .refine((query) => !query.cursor || (query.page === undefined && !query.sort && !query.order), 'Use either cursor, or page with sort and order'),
+          response: {
+            200: z.object({
+              items: z.array(userSchema),
+              nextCursor: z.uuid().optional().describe('Paging with `cursor`: where the next page begins. Missing on the last page.'),
+              total: z.number().int().optional().describe('Paging with `page`: how many users the filters match in all.'),
+            }),
+            ...ERROR_RESPONSES,
+          },
         },
       },
       async (request) => {
-        const { search, status, claim, cursor, limit } = request.query
+        const { search, status, claim, claimSet, claimNotSet, cursor, page, sort, order, limit } = request.query
         const separator = claim?.indexOf(':') ?? -1
-        const { items, nextCursor } = await listUsers(db, {
-          search,
-          status,
-          claim: claim ? { type: claim.slice(0, separator), value: claim.slice(separator + 1) } : undefined,
-          after: cursor,
-          limit,
-        })
+        const filters = { search, status, claim: claim ? { type: claim.slice(0, separator), value: claim.slice(separator + 1) } : undefined, claimSet, claimNotSet }
+        if (page !== undefined || sort || order) {
+          const { items, total } = await listUsersPage(db, { ...filters, sort, descending: order === 'desc', page: page ?? 1, limit })
+          return { items: items.map((user) => toUserDto(user, issuer)), total }
+        }
+        const { items, nextCursor } = await listUsers(db, { ...filters, after: cursor, limit })
         return { items: items.map((user) => toUserDto(user, issuer)), nextCursor }
       },
     )

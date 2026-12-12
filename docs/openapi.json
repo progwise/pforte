@@ -666,7 +666,7 @@
         "tags": [
           "Users"
         ],
-        "description": "Newest last. Pass `nextCursor` as `cursor` to get the following page.",
+        "description": "There are two ways to page. To read everybody, as a sync does: newest last, and `nextCursor` of one answer is the `cursor` of the next call. A user who is created in between is not missed and nobody comes twice.\n\nTo look through the users, as the administration does: give `page` (1 is the first), and `sort` and `order` if the order should not be by name. The answer then has `total`, the number of users the filters match, and no `nextCursor`. Filters and order apply to all users before the page is cut out. Names and addresses are ordered without regard to upper and lower case, `status` in the order created, active, locked, deactivated, and with `lastLoginAt` somebody who never signed in comes before everybody who did. A page past the last is empty. `cursor` cannot be combined with `page`, `sort` or `order`.\n\nThe filters work with both and have to hold together: `search` finds a part of the name or the e-mail address, `claim=<type>:<value>` the users who have this value, `claimSet=<type>` those who have any value of the claim type and `claimNotSet=<type>` those who have none.",
         "parameters": [
           {
             "schema": {
@@ -705,11 +705,67 @@
           {
             "schema": {
               "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "claimSet",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "claimNotSet",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
             "in": "query",
             "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "email",
+                "status",
+                "lastLoginAt"
+              ]
+            },
+            "in": "query",
+            "name": "sort",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "in": "query",
+            "name": "order",
             "required": false
           },
           {
@@ -829,9 +885,16 @@
                       }
                     },
                     "nextCursor": {
+                      "description": "Paging with `cursor`: where the next page begins. Missing on the last page.",
                       "type": "string",
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "total": {
+                      "description": "Paging with `page`: how many users the filters match in all.",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [

@@ -530,7 +530,80 @@ describe.skipIf(!hasDatabase)('admin API: users', () => {
       expect((await api('GET', '/users?search=%25')).json().items).toHaveLength(0)
     })
 
-    it.each(['limit=0', 'limit=201', 'status=asleep', 'claim=nocolon', 'cursor=nope', `search=${'a'.repeat(201)}`, `claim=team:${'b'.repeat(300)}`])('rejects %s', async (query) => {
+    describe('in numbered pages', () => {
+      const names = (response: { json: () => { items: { firstName: string }[] } }) => response.json().items.map((user) => user.firstName)
+
+      beforeAll(async () => {
+        const people = [
+          { firstName: 'Quentin', email: 'c.paged@example.com', claims: { partner_no: ['00701'] } },
+          { firstName: 'quirin', email: 'a.paged@example.com' },
+          { firstName: 'Quendolin', email: 'b.paged@example.com', claims: { partner_no: ['00702'] } },
+        ]
+        for (const person of people) expect((await api('POST', '/users', { body: { lastName: 'Paged', ...person } })).statusCode).toBe(201)
+      })
+
+      it('answers a page with the number of users the filters match, and without a cursor', async () => {
+        const response = await api('GET', '/users?search=.paged@&page=1&limit=2')
+
+        expect(response.statusCode).toBe(200)
+        expect(names(response)).toEqual(['Quendolin', 'Quentin'])
+        expect(response.json().total).toBe(3)
+        expect(response.json()).not.toHaveProperty('nextCursor')
+
+        const second = await api('GET', '/users?search=.paged@&page=2&limit=2')
+        expect(names(second)).toEqual(['quirin'])
+        expect(second.json().total).toBe(3)
+
+        const past = await api('GET', '/users?search=.paged@&page=3&limit=2')
+        expect(past.json()).toEqual({ items: [], total: 3 })
+      })
+
+      it('sorts all users the filters match, in either direction, before it cuts out the page', async () => {
+        expect(names(await api('GET', '/users?search=.paged@&sort=email&limit=2'))).toEqual(['quirin', 'Quendolin'])
+        expect(names(await api('GET', '/users?search=.paged@&sort=email&order=desc&limit=2'))).toEqual(['Quentin', 'Quendolin'])
+        expect(names(await api('GET', '/users?search=.paged@&order=desc&page=2&limit=2'))).toEqual(['Quendolin'])
+        expect((await api('GET', '/users?search=.paged@&sort=status')).json().total).toBe(3)
+        expect((await api('GET', '/users?search=.paged@&sort=lastLoginAt&order=desc')).json().total).toBe(3)
+      })
+
+      it('finds who has a claim set and who has not, in pages and with a cursor', async () => {
+        expect(names(await api('GET', '/users?search=.paged@&claimSet=partner_no&page=1'))).toEqual(['Quendolin', 'Quentin'])
+        expect(names(await api('GET', '/users?search=.paged@&claimNotSet=partner_no&page=1'))).toEqual(['quirin'])
+        expect(names(await api('GET', '/users?search=.paged@&claim=partner_no:00702&page=1'))).toEqual(['Quendolin'])
+
+        const withCursor = await api('GET', '/users?search=.paged@&claimSet=partner_no&limit=1')
+        expect(names(withCursor)).toEqual(['Quentin'])
+        expect(withCursor.json()).not.toHaveProperty('total')
+        expect(names(await api('GET', `/users?search=.paged@&claimSet=partner_no&limit=1&cursor=${withCursor.json().nextCursor}`))).toEqual(['Quendolin'])
+      })
+
+      it('is open to the directory scope, like the rest of the list', async () => {
+        const response = await api('GET', '/users?search=.paged@&page=1&sort=email', { token: directoryToken })
+
+        expect(response.statusCode).toBe(200)
+        expect(response.json().total).toBe(3)
+      })
+    })
+
+    it.each([
+      'limit=0',
+      'limit=201',
+      'status=asleep',
+      'claim=nocolon',
+      'cursor=nope',
+      `search=${'a'.repeat(201)}`,
+      `claim=team:${'b'.repeat(300)}`,
+      'page=0',
+      'page=1.5',
+      'page=two',
+      'sort=phone',
+      'order=up',
+      'claimSet=',
+      `claimNotSet=${'c'.repeat(101)}`,
+      'cursor=019aaaaa-0000-7000-8000-000000000000&page=1',
+      'cursor=019aaaaa-0000-7000-8000-000000000000&sort=name',
+      'cursor=019aaaaa-0000-7000-8000-000000000000&order=desc',
+    ])('rejects %s', async (query) => {
       expect((await api('GET', `/users?${query}`)).statusCode).toBe(400)
     })
   })
