@@ -24,6 +24,9 @@ interface ApiUser {
   picture: string | null
   language: string
   status: (typeof STATUSES)[number]
+  /** Since when the person is locked, and who did it: an application or a person. Both empty for somebody who is not locked. */
+  lockedAt: string | null
+  lockedBy: { type: 'user' | 'client' | 'system'; id: string | null } | null
   isAdmin: boolean
   lastLoginAt: string | null
   createdAt: string
@@ -348,6 +351,22 @@ ${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.c
 
   // --- One user
 
+  /**
+   * Who locked a person, in a sentence: the administrator by name, the application by its id. Whether a lock was set
+   * by hand or by a sync says whether lifting it is theirs to decide, and so far only the audit log knew.
+   */
+  const lockedBy = async (request: FastifyRequest, session: ManageSession, user: ApiUser) => {
+    const { t } = viewFor(request, session)
+    const by = user.lockedBy
+    if (!by) return t('manage.fact.lockedBy.unknown')
+    if (by.type === 'system') return t('manage.fact.lockedBy.system')
+    if (by.type === 'client') return t('manage.fact.lockedBy.client', { client: by.id ?? '' })
+    if (by.id === session.user.id) return t('manage.fact.lockedBy.user', { name: session.user.name })
+    // Somebody who was deleted since is named by what is left of them: their id, which the audit log has too.
+    const person = by.id && UUID.test(by.id) ? await api(request, session, { method: 'GET', url: `/users/${by.id}` }) : undefined
+    return t('manage.fact.lockedBy.user', { name: (person?.statusCode === 200 && fullName(person.json() as ApiUser)) || by.id || '' })
+  }
+
   const detail = async (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -363,7 +382,8 @@ ${userForm(t, { action: withList(BASE, request.query), back, submit: t('manage.c
 
     const facts = `<dl class="facts">
 <dt>${escapeHtml(t('manage.fact.status'))}</dt><dd>${statusBadge(t, user.status)}${user.isAdmin ? ` ${badge('admin', t('manage.badge.admin'))}` : ''}</dd>
-<dt>${escapeHtml(t('manage.fact.lastSignIn'))}</dt><dd>${user.lastLoginAt ? escapeHtml(formatTime(user.lastLoginAt, language)) : escapeHtml(t('manage.never'))}</dd>
+${user.lockedAt ? `<dt>${escapeHtml(t('manage.fact.locked'))}</dt><dd>${escapeHtml(formatTime(user.lockedAt, language))}<br><span class="muted">${escapeHtml(await lockedBy(request, session, user))}</span></dd>
+` : ''}<dt>${escapeHtml(t('manage.fact.lastSignIn'))}</dt><dd>${user.lastLoginAt ? escapeHtml(formatTime(user.lastLoginAt, language)) : escapeHtml(t('manage.never'))}</dd>
 <dt>${escapeHtml(t('manage.fact.created'))}</dt><dd>${escapeHtml(formatTime(user.createdAt, language))}</dd>
 <dt>${escapeHtml(t('manage.fact.email'))}</dt><dd>${escapeHtml(t(user.status === 'created' ? 'manage.no' : 'manage.yes'))}</dd>
 <dt>${escapeHtml(t('manage.fact.phone'))}</dt><dd>${user.phone ? escapeHtml(t(user.phoneVerifiedAt ? 'manage.yes' : 'manage.no')) : escapeHtml(t('manage.none'))}</dd>

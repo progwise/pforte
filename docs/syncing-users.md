@@ -144,11 +144,28 @@ Two rules keep a bad run from doing harm: **never lock administrators** (the API
 anyway), and **refuse to lock more than a small share of everybody**. A list that was cut off, or an empty one, would otherwise lock
 the whole organisation. The command line import does both, and has a limit of 20% by default.
 
+A third rule is for a source that brings people back, such as somebody who was suspended there and is active again: **a run
+unlocks only what it locked itself.** A person can also be locked by an administrator, for a reason the source knows nothing of:
+a device that was lost, an account that looks taken over. That person is in the source all the time, and a run that unlocks
+everybody who is locked and in the source would lift the lock at its next turn. A user says who locked them, in the list and
+alone:
+
+```json
+{ "status": "locked", "lockedAt": "2026-12-12T08:15:00.000Z", "lockedBy": { "type": "client", "id": "demo-import" } }
+```
+
+`lockedBy.type` is `client` for an application that calls the API, with its `client_id` as the `id`, and `user` for a person
+in the administration, with the id of that administrator. A run unlocks where `type` is `client` and `id` is its own
+`client_id`, and leaves every other lock alone. Both fields are `null` for a user who is not locked. `lockedBy` is also `null`
+for a lock that is older than the field and that the audit log does not know: read that as "not mine". The fields say what
+holds now, so a lock an administrator sets after somebody lifted the run's lock by hand is the administrator's. The history
+is in the [audit log](audit-log.md). The command line import locks and does not unlock.
+
 ## A script to start from
 
 It makes everybody in `people` up to date, one call each, renews its token, waits and retries on `429` and `5xx`, reports the rows that
-pforte rejected, and with `--lock-missing` locks the people who are not in the list, within the safety limit. It needs Node 22 and no
-packages. The values are those of the [development setup](quick-start.md).
+pforte rejected, and with `--lock-missing` locks the people who are not in the list, within the safety limit, and unlocks the
+people it locked itself who are in the list again. It needs Node 22 and no packages. The values are those of the [development setup](quick-start.md).
 
 ```js
 // Keeps pforte in step with the people of a system of record. Needs Node 22; no packages.
@@ -203,19 +220,25 @@ for (const { email, ...person } of people) {
 }
 console.log(counts)
 
-// 2. Lock the people who are no longer in the source, unless that would be too many (a cut-off list is the usual reason).
+// 2. Find the people who are no longer in the source, and the ones who are back and whom this script locked.
+//    A lock somebody else set, an administrator for example, is not this script's to lift.
 const known = new Set(people.map((person) => person.email.toLowerCase()))
 const gone = []
+const back = []
 for (let cursor; ; ) {
   const { body } = await call('GET', `/users?limit=200${cursor ? `&cursor=${cursor}` : ''}`)
   gone.push(...body.items.filter((user) => !user.isAdmin && ['created', 'active'].includes(user.status) && !known.has(user.email.toLowerCase())))
+  back.push(...body.items.filter((user) => user.lockedBy?.type === 'client' && user.lockedBy.id === clientId && known.has(user.email.toLowerCase())))
   if (!(cursor = body.nextCursor)) break
 }
-console.log(`${gone.length} people are not in the source`)
-if (gone.length > 0 && process.argv.includes('--lock-missing')) {
+console.log(`${gone.length} people are not in the source, ${back.length} are back`)
+
+// 3. Unlock the ones who are back, and lock the ones who are gone, unless that would be too many (a cut-off list is the usual reason).
+if (process.argv.includes('--lock-missing')) {
+  for (const user of back) await call('POST', `/users/${user.id}/unlock`)
   if (gone.length / (gone.length + known.size) > MAX_LOCKED_PERCENT / 100) throw new Error('Too many to lock: is the list complete?')
   for (const user of gone) await call('POST', `/users/${user.id}/lock`)
-  console.log(`Locked ${gone.length}`)
+  console.log(`Unlocked ${back.length}, locked ${gone.length}`)
 }
 ```
 

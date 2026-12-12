@@ -127,6 +127,13 @@
       "when": 1795894242733,
       "tag": "0017_add_user_pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797064055650,
+      "tag": "0018_add_locked_by",
+      "breakpoints": true
     }
   ]
 }
