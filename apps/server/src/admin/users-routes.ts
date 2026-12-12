@@ -1,6 +1,7 @@
 import type { Database } from '@progwise/pforte-db'
 import {
   createUser,
+  type DatabaseOrTransaction,
   deleteUser,
   findUserByEmailForChange,
   findUserById,
@@ -195,8 +196,9 @@ export const usersRoutes =
             'and `claimNotSet=<type>` those who have none.\n\n' +
             'With `include=claims` every user of the answer has `claims`: the values by claim type, as GET /users/{id}/claims ' +
             'answers with them, and `{}` for a user without any. It works with both ways of paging and with every filter, and ' +
-            'saves a caller that has to know who carries which value, such as a sync, the request per user. Without it the ' +
-            'answer has no `claims`.',
+            'saves a caller that has to know who carries which value, such as a sync, the request per user. The users of ' +
+            'an answer and their claims are read as of one moment: a change that is made meanwhile is in the answer whole or ' +
+            'not at all. Without it the answer has no `claims`.',
           querystring: z
             .object({
               search: z.string().trim().min(1).max(200).optional(),
@@ -234,18 +236,24 @@ export const usersRoutes =
         const { search, status, claim, claimSet, claimNotSet, cursor, page, sort, order, limit, include } = request.query
         const separator = claim?.indexOf(':') ?? -1
         const filters = { search, status, claim: claim ? { type: claim.slice(0, separator), value: claim.slice(separator + 1) } : undefined, claimSet, claimNotSet }
-        // The claims of a page in one read, whatever its size, and only for a caller that asked for them.
-        const answered = async (users: UserRow[]) => {
-          if (include !== 'claims') return users.map((user) => toUserDto(user, issuer))
-          const claims = await getClaimsOfUsers(db, users.map((user) => user.id))
-          return users.map((user) => ({ ...toUserDto(user, issuer), claims: claims.get(user.id) }))
+        const read = async (source: DatabaseOrTransaction) => {
+          // The claims of a page in one read, whatever its size, and only for a caller that asked for them.
+          const answered = async (users: UserRow[]) => {
+            if (include !== 'claims') return users.map((user) => toUserDto(user, issuer))
+            const claims = await getClaimsOfUsers(source, users.map((user) => user.id))
+            return users.map((user) => ({ ...toUserDto(user, issuer), claims: claims.get(user.id) }))
+          }
+          if (page !== undefined || sort || order) {
+            const { items, total } = await listUsersPage(source, { ...filters, sort, descending: order === 'desc', page: page ?? 1, limit })
+            return { items: await answered(items), total }
+          }
+          const { items, nextCursor } = await listUsers(source, { ...filters, after: cursor, limit })
+          return { items: await answered(items), nextCursor }
         }
-        if (page !== undefined || sort || order) {
-          const { items, total } = await listUsersPage(db, { ...filters, sort, descending: order === 'desc', page: page ?? 1, limit })
-          return { items: await answered(items), total }
-        }
-        const { items, nextCursor } = await listUsers(db, { ...filters, after: cursor, limit })
-        return { items: await answered(items), nextCursor }
+        // Users and claims are two reads. Without one moment for both, a change that is committed between them would be
+        // answered half: the user from before it and the claims from after, a state that never was. A sync that filters
+        // by a claim would get somebody the filter chose with the claim already gone.
+        return include === 'claims' ? db.transaction(read, { isolationLevel: 'repeatable read', accessMode: 'read only' }) : read(db)
       },
     )
 

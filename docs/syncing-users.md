@@ -152,7 +152,9 @@ somebody without any (the other fields of the user are left out here):
 ```
 
 It works with the cursor, with the numbered pages and with every filter: `claimSet=partner_no&include=claims` reads
-only the people who carry a number at all, with the number. Without the parameter the answer has no `claims`.
+only the people who carry a number at all, with the number. The users of one answer and their claims are read as of one
+moment, so a change that is made while you read is in a page whole or not at all; the next page is a later moment.
+Without the parameter the answer has no `claims`.
 
 Two rules keep a bad run from doing harm: **never lock administrators** (the API refuses to take the last active administrator away
 anyway), and **refuse to lock more than a small share of everybody**. A list that was cut off, or an empty one, would otherwise lock
