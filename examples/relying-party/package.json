@@ -11,6 +11,6 @@
     "openid-client": "6.9.1"
   },
   "devDependencies": {
-    "tsx": "4.23.15"
+    "tsx": "4.23.16"
   }
 }

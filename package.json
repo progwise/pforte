@@ -29,8 +29,8 @@
     "test:browser": "pnpm --filter @progwise/pforte-server test:browser"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
-    "oxlint": "1.95.0",
+    "@types/node": "22.20.8",
+    "oxlint": "1.97.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }
